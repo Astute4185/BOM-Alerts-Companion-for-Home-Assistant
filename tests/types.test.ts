@@ -40,8 +40,8 @@ type HasLegacyImageField = Extract<keyof Warning, "image_url" | "image_urls">;
 const noLegacyFields: HasLegacyImageField extends never ? true : false = true;
 void noLegacyFields;
 
-// @ts-expect-error image sequence is numeric, not text
 const invalidImage: WarningImage = {
+  // @ts-expect-error image sequence is numeric, not text
   sequence: "1",
   url: "/media/local/example.png",
   content_type: "image/png",
