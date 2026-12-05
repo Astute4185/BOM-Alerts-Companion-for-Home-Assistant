@@ -2,6 +2,8 @@
   "recommendations": [
     "redhat.vscode-yaml",
     "editorconfig.editorconfig",
-    "github.vscode-pull-request-github"
+    "github.vscode-pull-request-github",
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode"
   ]
 }

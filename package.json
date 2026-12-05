@@ -8,12 +8,22 @@
     "node": ">=22"
   },
   "scripts": {
+    "lint": "eslint src tests eslint.config.mjs --max-warnings 0",
+    "lint:fix": "eslint src tests eslint.config.mjs --fix --max-warnings 0",
+    "format": "prettier --write --no-error-on-unmatched-pattern --ignore-unknown \"src/**/*\" \"tests/**/*\" \".github/workflows/*.{yml,yaml}\" \".vscode/*.json\" \"blueprints/**/*.{yaml,yml}\" \"package.json\" \"tsconfig*.json\" \"eslint.config.mjs\" \".prettierrc.json\"",
+    "format:check": "prettier --check --no-error-on-unmatched-pattern --ignore-unknown \"src/**/*\" \"tests/**/*\" \".github/workflows/*.{yml,yaml}\" \".vscode/*.json\" \"blueprints/**/*.{yaml,yml}\" \"package.json\" \"tsconfig*.json\" \"eslint.config.mjs\" \".prettierrc.json\"",
     "typecheck": "tsc -p tsconfig.test.json",
     "build:contract": "tsc",
-    "test": "npm run build:contract && node --test tests/schema.test.mjs",
-    "check": "npm run typecheck && npm test"
+    "test": "npm run build:contract && node --test \"tests/**/*.test.mjs\"",
+    "test:coverage": "npm run build:contract && node --experimental-test-coverage --test-coverage-include=\".build/**/*.js\" --test \"tests/**/*.test.mjs\"",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test"
   },
   "devDependencies": {
-    "typescript": "5.8.3"
+    "@eslint/js": "^9.39.1",
+    "eslint": "^9.39.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "typescript": "5.8.3",
+    "typescript-eslint": "^8.48.0"
   }
 }

@@ -2,20 +2,40 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "BOM: lint",
+      "type": "npm",
+      "script": "lint",
+      "problemMatcher": ["$eslint-stylish"]
+    },
+    {
+      "label": "BOM: format check",
+      "type": "npm",
+      "script": "format:check",
+      "problemMatcher": []
+    },
+    {
+      "label": "BOM: format files",
+      "type": "npm",
+      "script": "format",
+      "problemMatcher": []
+    },
+    {
       "label": "BOM: typecheck",
       "type": "npm",
       "script": "typecheck",
-      "problemMatcher": [
-        "$tsc"
-      ]
+      "problemMatcher": ["$tsc"]
     },
     {
       "label": "BOM: schema tests",
       "type": "npm",
       "script": "test",
-      "problemMatcher": [
-        "$tsc"
-      ]
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "BOM: test coverage",
+      "type": "npm",
+      "script": "test:coverage",
+      "problemMatcher": ["$tsc"]
     },
     {
       "label": "BOM: all checks",
@@ -25,9 +45,7 @@
         "kind": "build",
         "isDefault": true
       },
-      "problemMatcher": [
-        "$tsc"
-      ]
+      "problemMatcher": ["$tsc"]
     }
   ]
 }
