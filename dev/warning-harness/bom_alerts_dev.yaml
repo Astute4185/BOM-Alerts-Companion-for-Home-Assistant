@@ -1,0 +1,226 @@
+# DEVELOPMENT ONLY. Install as a Home Assistant configuration package.
+# Synthetic fixtures; no calls to BOM and no production entities are modified.
+input_select:
+  bom_alerts_dev_scenario:
+    name: BOM Alerts Dev Scenario
+    options:
+      - Clear warnings
+      - New flood warning
+      - Update flood warning
+      - Repeat unchanged flood
+      - Add heatwave warning
+      - Heatwave with graphics
+      - Single heatwave graphic
+      - First graphic missing
+      - Middle graphic missing
+      - Resolve flood - keep heatwave
+      - Severe thunderstorm
+      - Partial enrichment
+      - Sensor unavailable
+      - Restore flood and heatwave
+    icon: mdi:test-tube
+template:
+  - triggers:
+      - trigger: state
+        entity_id: input_select.bom_alerts_dev_scenario
+      - trigger: homeassistant
+        event: start
+    actions:
+      - variables:
+          scenario: '{{ states(''input_select.bom_alerts_dev_scenario'') }}'
+          scenarios:
+            Clear warnings: []
+            New flood warning:
+              - id: TEST_FLOOD_001
+                type: flood_watch
+                title: TEST — Synthetic flood watch (not a real warning)
+                short_title: TEST — Flood Watch
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                summary: Synthetic flood summary.
+                weather_situation: Synthetic weather situation.
+                details: Synthetic details.
+                safety_advice: Synthetic safety advice.
+                next_issue: Later today.
+                warning_number: 6
+                validity_period: Example validity period.
+                river_heights:
+                  - location: Example Gauge A
+                    height: 4.85
+                    unit: m
+                    tendency: rising
+                    observation_time: 7:15 am
+                  - &id001
+                    location: Example Gauge B
+                    height: -0.15
+                    unit: m
+                enrichment_status: complete
+            Update flood warning:
+              - &id002
+                id: TEST_FLOOD_001
+                type: flood_watch
+                title: TEST — Synthetic flood watch (not a real warning)
+                short_title: TEST — Flood Watch
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T01:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: renewal
+                summary: TEST — Revised synthetic flood summary.
+                weather_situation: Synthetic weather situation.
+                details: Synthetic details.
+                safety_advice: Synthetic safety advice.
+                next_issue: Later today.
+                warning_number: 7
+                validity_period: Example validity period.
+                river_heights:
+                  - location: Example Gauge A
+                    height: 5.15
+                    unit: m
+                    tendency: rising
+                    observation_time: 7:15 am
+                  - *id001
+                enrichment_status: complete
+            Repeat unchanged flood:
+              - *id002
+            Add heatwave warning:
+              - *id002
+              - id: TEST_HEAT_003
+                type: heatwave_warning
+                title: TEST — Synthetic heatwave warning (not a real warning)
+                short_title: TEST — Heatwave Warning
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                summary: Synthetic heatwave summary.
+                enrichment_status: complete
+            Heatwave with graphics:
+              - *id002
+              - &id006
+                id: TEST_HEAT_003
+                type: heatwave_warning
+                title: TEST — Synthetic heatwave warning (not a real warning)
+                short_title: TEST — Heatwave Warning
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                summary: Synthetic heatwave summary.
+                enrichment_status: complete
+                images:
+                  - &id003
+                    sequence: 1
+                    url: /media/local/bom_alerts_dev/frame1.png
+                    content_type: image/png
+                    title: TEST graphic 1
+                    alt_text: Synthetic heatwave graphic 1 (not weather data)
+                    caption: Fixture frame 1
+                  - &id004
+                    sequence: 2
+                    url: /media/local/bom_alerts_dev/frame2.png
+                    content_type: image/png
+                    title: TEST graphic 2
+                    alt_text: Synthetic heatwave graphic 2 (not weather data)
+                    caption: Fixture frame 2
+                  - &id005
+                    sequence: 3
+                    url: /media/local/bom_alerts_dev/frame3.png
+                    content_type: image/png
+                    title: TEST graphic 3
+                    alt_text: Synthetic heatwave graphic 3 (not weather data)
+                    caption: Fixture frame 3
+            Single heatwave graphic:
+              - *id002
+              - id: TEST_HEAT_003
+                type: heatwave_warning
+                title: TEST — Synthetic heatwave warning (not a real warning)
+                short_title: TEST — Heatwave Warning
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                summary: Synthetic heatwave summary.
+                enrichment_status: complete
+                images:
+                  - *id003
+            First graphic missing:
+              - *id002
+              - id: TEST_HEAT_003
+                type: heatwave_warning
+                title: TEST — Synthetic heatwave warning (not a real warning)
+                short_title: TEST — Heatwave Warning
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                summary: Synthetic heatwave summary.
+                enrichment_status: complete
+                images:
+                  - *id004
+                  - *id005
+            Middle graphic missing:
+              - *id002
+              - id: TEST_HEAT_003
+                type: heatwave_warning
+                title: TEST — Synthetic heatwave warning (not a real warning)
+                short_title: TEST — Heatwave Warning
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                summary: Synthetic heatwave summary.
+                enrichment_status: complete
+                images:
+                  - *id003
+                  - *id005
+            Resolve flood - keep heatwave:
+              - *id006
+            Severe thunderstorm:
+              - id: TEST_STORM_004
+                type: severe_thunderstorm_warning
+                title: TEST — Synthetic severe thunderstorm (not a real warning)
+                short_title: TEST — Severe Thunderstorm Warning
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                summary: Synthetic thunderstorm summary.
+            Partial enrichment:
+              - id: TEST_FLOOD_001
+                type: flood_watch
+                title: TEST — Synthetic flood watch (not a real warning)
+                short_title: TEST — Flood Watch
+                state: QLD
+                warning_group_type: major
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: new
+                enrichment_status: unavailable
+            Sensor unavailable: []
+            Restore flood and heatwave:
+              - *id002
+              - *id006
+      - variables:
+          warning_list: '{{ scenarios.get(scenario, []) }}'
+    sensor:
+      - name: BOM Alerts Dev Warnings
+        unique_id: bom_alerts_dev_warnings_v1
+        icon: mdi:alert-outline
+        availability: '{{ scenario in scenarios and scenario != ''Sensor unavailable'' }}'
+        state: '{{ warning_list | count }}'
+        attributes:
+          warnings: '{{ warning_list }}'
+          response_timestamp: '{{ now().isoformat() }}'
+          copyright: Synthetic fixture — no live BOM content
+          attribution: Synthetic fixture — development only
+          test_scenario: '{{ scenario }}'

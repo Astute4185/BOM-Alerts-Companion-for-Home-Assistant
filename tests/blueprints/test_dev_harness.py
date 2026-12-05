@@ -1,0 +1,125 @@
+"""Offline validation of the dev package and real notification lifecycle templates."""
+import copy
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+
+from test_automation import BLUEPRINT, ENV, events, run
+from test_notification import BlueprintLoader, evaluate
+
+ROOT = Path(__file__).resolve().parents[2]
+DEV = ROOT / "dev/warning-harness"
+SENSOR = "sensor.bom_alerts_dev_warnings"
+HELPER = "input_select.bom_alerts_dev_scenario"
+PACKAGE = yaml.safe_load((DEV / "bom_alerts_dev.yaml").read_text(encoding="utf-8"))
+TEMPLATE = PACKAGE["template"][0]
+SCENARIOS = TEMPLATE["actions"][0]["variables"]["scenarios"]
+
+
+def snapshot(scenario):
+    """Render the actual package's variable and sensor templates offline."""
+    ctx = {"states": lambda entity: scenario if entity == HELPER else "unknown",
+           "now": lambda: datetime(2026, 1, 1, tzinfo=timezone.utc)}
+    def render(value):
+        return ENV.from_string(value).render(**ctx) if isinstance(value, str) and "{{" in value else value
+    for action in TEMPLATE["actions"]:
+        for key, value in action["variables"].items():
+            ctx[key] = render(value)
+    sensor = TEMPLATE["sensor"][0]
+    state = str(render(sensor["state"])) if render(sensor["availability"]) else "unavailable"
+    return {"state": state, "attributes": {k: render(v) for k, v in sensor["attributes"].items()}}
+
+
+class DevHarnessTests(unittest.TestCase):
+    def test_scenario_count_identity_and_availability(self):
+        for name in SCENARIOS:
+            with self.subTest(scenario=name):
+                actual = snapshot(name)
+                warnings = actual["attributes"]["warnings"]
+                self.assertIsInstance(warnings, list)
+                self.assertEqual(actual["state"], "unavailable" if name == "Sensor unavailable" else str(len(warnings)))
+                self.assertEqual(actual["attributes"]["test_scenario"], name)
+                self.assertEqual(len({w["id"] for w in warnings}), len(warnings))
+                for w in warnings:
+                    self.assertTrue(w["id"].startswith("TEST_"))
+                    self.assertIn("TEST", w["short_title"])
+                    self.assertNotIn("image_url", w)
+                    self.assertNotIn("image_urls", w)
+                    self.assertNotIn("warning_url", w)
+        self.assertEqual(snapshot("unknown")["state"], "unavailable")
+
+    def test_dashboard_controls_only_target_test_helper(self):
+        dashboard = yaml.safe_load((DEV / "dashboard.yaml").read_text(encoding="utf-8"))
+        grid = next(c for c in dashboard["views"][0]["cards"] if c["type"] == "grid")
+        options = PACKAGE["input_select"]["bom_alerts_dev_scenario"]["options"]
+        self.assertEqual(options, list(SCENARIOS))
+        self.assertEqual([c["name"] for c in grid["cards"]], options)
+        for c in grid["cards"]:
+            action = c["tap_action"]
+            self.assertEqual(action["perform_action"], "input_select.select_option")
+            self.assertEqual(action["target"], {"entity_id": HELPER})
+            self.assertEqual(action["data"]["option"], c["name"])
+
+    def test_development_blueprint_parity_and_guard(self):
+        dev = yaml.load((DEV / "bom-warning-notifications-dev.yaml").read_text(encoding="utf-8"), Loader=BlueprintLoader)
+        self.assertIn("DEV", dev["blueprint"]["name"])
+        self.assertEqual(dev["blueprint"]["input"]["warning_entity"]["selector"]["entity"]["include_entities"], [SENSOR])
+        guard = dev["actions"].pop(0)
+        predicate = ENV.from_string(guard["if"][0]["value_template"])
+        self.assertFalse(predicate.render(source_entity=SENSOR))
+        self.assertTrue(predicate.render(source_entity="sensor.production_bom_warnings"))
+        self.assertTrue(guard["then"][0]["error"])
+        dev["blueprint"] = copy.deepcopy(BLUEPRINT["blueprint"])
+        self.assertEqual(dev, BLUEPRINT, "Dev blueprint drifted from production logic")
+
+    def test_lifecycle_path(self):
+        flood, heat = "TEST_FLOOD_001", "TEST_HEAT_003"
+        cases = [
+            ("Clear warnings", "New flood warning", [("new", flood)]),
+            ("New flood warning", "Update flood warning", [("updated", flood)]),
+            ("Update flood warning", "Repeat unchanged flood", []),
+            ("Repeat unchanged flood", "Add heatwave warning", [("new", heat)]),
+            ("Add heatwave warning", "Heatwave with graphics", [("updated", heat)]),
+            ("Heatwave with graphics", "First graphic missing", []),
+            ("First graphic missing", "Middle graphic missing", []),
+            ("Middle graphic missing", "Heatwave with graphics", []),
+            ("Heatwave with graphics", "Resolve flood - keep heatwave", [("clear", flood)]),
+            ("Resolve flood - keep heatwave", "Clear warnings", [("clear", heat)]),
+            ("Clear warnings", "Severe thunderstorm", [("new", "TEST_STORM_004")]),
+            ("Clear warnings", "Partial enrichment", [("new", flood)]),
+        ]
+        for before, after, expected in cases:
+            with self.subTest(before=before, after=after):
+                self.assertEqual(events(snapshot(before), snapshot(after), refresh_image=True), expected)
+
+    def test_unavailability_recovery_and_startup(self):
+        before, after = snapshot("Heatwave with graphics"), snapshot("Sensor unavailable")
+        self.assertEqual(events(before, after), [])
+        recovered = snapshot("Restore flood and heatwave")
+        expected = [("new", "TEST_FLOOD_001"), ("new", "TEST_HEAT_003")]
+        self.assertEqual(events(after, recovered), expected)
+        self.assertEqual(events(after, recovered, resend_on_recovery=False), [])
+        self.assertEqual(events(None, recovered, startup=True), expected)
+
+    def test_image_assets_and_notification_payload(self):
+        for scenario in ("Single heatwave graphic", "Heatwave with graphics", "First graphic missing", "Middle graphic missing"):
+            warnings = snapshot(scenario)["attributes"]["warnings"]
+            images = warnings[-1]["images"]
+            with self.subTest(scenario=scenario):
+                sequences = [i["sequence"] for i in images]
+                self.assertEqual(sequences, sorted(set(sequences)))
+                for image in images:
+                    self.assertTrue(image["url"].startswith("/media/local/bom_alerts_dev/"))
+                    asset = DEV / "media/bom_alerts_dev" / image["url"].rsplit("/", 1)[-1]
+                    self.assertTrue(asset.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+                calls, _ = run(snapshot("Add heatwave warning"), snapshot(scenario), refresh_image=True)
+                payload = evaluate(**calls[0])[0][1]
+                self.assertEqual(payload["data"]["image"], images[0]["url"])
+        self.assertEqual([i["sequence"] for i in snapshot("First graphic missing")["attributes"]["warnings"][-1]["images"]], [2, 3])
+        self.assertEqual([i["sequence"] for i in snapshot("Middle graphic missing")["attributes"]["warnings"][-1]["images"]], [1, 3])
+
+
+if __name__ == "__main__":
+    unittest.main()

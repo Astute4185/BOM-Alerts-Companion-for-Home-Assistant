@@ -1,0 +1,191 @@
+# Paste into the RAW CONFIGURATION EDITOR of a new dedicated dashboard only.
+title: BOM Alerts Development
+views:
+  - title: Warnings
+    path: warnings
+    type: masonry
+    cards:
+      - type: markdown
+        content: '# DEVELOPMENT ONLY
+
+          These are synthetic warnings, not current weather information. Use your own test phone only.'
+      - type: entities
+        title: Synthetic warning sensor
+        entities:
+          - input_select.bom_alerts_dev_scenario
+          - sensor.bom_alerts_dev_warnings
+      - type: grid
+        title: Test scenarios
+        columns: 2
+        square: false
+        cards:
+          - type: button
+            name: Clear warnings
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Clear warnings
+          - type: button
+            name: New flood warning
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: New flood warning
+          - type: button
+            name: Update flood warning
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Update flood warning
+          - type: button
+            name: Repeat unchanged flood
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Repeat unchanged flood
+          - type: button
+            name: Add heatwave warning
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Add heatwave warning
+          - type: button
+            name: Heatwave with graphics
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Heatwave with graphics
+          - type: button
+            name: Single heatwave graphic
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Single heatwave graphic
+          - type: button
+            name: First graphic missing
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: First graphic missing
+          - type: button
+            name: Middle graphic missing
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Middle graphic missing
+          - type: button
+            name: Resolve flood - keep heatwave
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Resolve flood - keep heatwave
+          - type: button
+            name: Severe thunderstorm
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Severe thunderstorm
+          - type: button
+            name: Partial enrichment
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Partial enrichment
+          - type: button
+            name: Sensor unavailable
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Sensor unavailable
+          - type: button
+            name: Restore flood and heatwave
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Restore flood and heatwave
+      - type: markdown
+        title: Current synthetic payload
+        content: '{% if is_state(''sensor.bom_alerts_dev_warnings'', ''unavailable'') %}
+
+          Sensor unavailable (not all clear).
+
+          {% else %}
+
+          ```json
+
+          {{ state_attr(''sensor.bom_alerts_dev_warnings'', ''warnings'') | to_json(pretty_print=True)
+          }}
+
+          ```
+
+          {% endif %}'
