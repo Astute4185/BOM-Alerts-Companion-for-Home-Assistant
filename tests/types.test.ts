@@ -16,7 +16,23 @@ import fixture13 from "./fixtures/unavailable.json" with { type: "json" };
 import fixture14 from "./fixtures/unknown.json" with { type: "json" };
 
 // Verify the actual JSON fixture shape against the TypeScript contract.
-const fixtures = [fixture0, fixture1, fixture2, fixture3, fixture4, fixture5, fixture6, fixture7, fixture8, fixture9, fixture10, fixture11, fixture12, fixture13, fixture14] satisfies readonly WarningSensor[];
+const fixtures = [
+  fixture0,
+  fixture1,
+  fixture2,
+  fixture3,
+  fixture4,
+  fixture5,
+  fixture6,
+  fixture7,
+  fixture8,
+  fixture9,
+  fixture10,
+  fixture11,
+  fixture12,
+  fixture13,
+  fixture14,
+] satisfies readonly WarningSensor[];
 void fixtures;
 
 // Reject legacy image aliases at the typed consumer boundary.
@@ -25,5 +41,9 @@ const noLegacyFields: HasLegacyImageField extends never ? true : false = true;
 void noLegacyFields;
 
 // @ts-expect-error image sequence is numeric, not text
-const invalidImage: WarningImage = { sequence: "1", url: "/media/local/example.png", content_type: "image/png" };
+const invalidImage: WarningImage = {
+  sequence: "1",
+  url: "/media/local/example.png",
+  content_type: "image/png",
+};
 void invalidImage;

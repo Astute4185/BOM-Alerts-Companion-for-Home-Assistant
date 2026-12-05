@@ -2,10 +2,7 @@
 export type WarningState = "clear" | "active" | "unavailable";
 
 /** A zero count alone is not evidence of a valid all-clear. */
-export function classifyWarningState(
-  state: unknown,
-  warnings: unknown,
-): WarningState {
+export function classifyWarningState(state: unknown, warnings: unknown): WarningState {
   if (typeof state !== "string" || !/^(0|[1-9]\d*)$/.test(state)) {
     return "unavailable";
   }
@@ -13,7 +10,11 @@ export function classifyWarningState(
   if (!Number.isSafeInteger(count) || !Array.isArray(warnings) || count !== warnings.length) {
     return "unavailable";
   }
-  if (warnings.some((warning) => warning === null || typeof warning !== "object" || Array.isArray(warning))) {
+  if (
+    warnings.some(
+      (warning) => warning === null || typeof warning !== "object" || Array.isArray(warning),
+    )
+  ) {
     return "unavailable";
   }
   return count === 0 ? "clear" : "active";
