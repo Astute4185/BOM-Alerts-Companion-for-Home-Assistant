@@ -4,7 +4,7 @@ blueprint:
     Monitor one BOM warnings sensor and deliver new, revised and resolved
     warnings through the BOM Alerts Extended notification script. Select the
     intended people and explicitly enter their Companion App notification
-    actions. Run actions manually to send a synthetic test notification.
+    actions if mobile delivery is wanted. Run actions manually to send a synthetic test notification.
   domain: automation
   homeassistant:
     min_version: "2025.1.0"
@@ -36,8 +36,9 @@ blueprint:
       description: >-
         Enter each selected person's exact Companion App action from Developer
         tools → Actions (e.g. notify.mobile_app_my_phone). Add one entry per
-        device. This explicit mapping is required; device ownership cannot be
+        device. Leave empty to skip mobile notifications. Device ownership cannot be
         inferred reliably. For separate preferences, create one automation per person.
+      default: []
       selector:
         text:
           multiple: true
@@ -45,7 +46,8 @@ blueprint:
       name: Dashboard link
       description: >-
         Relative dashboard/view path, e.g. /dashboard-weather/warnings or
-        /dashboard-weather/warnings#bom. Tapping the notification opens this page.
+        /dashboard-weather/warnings#bom. Leave empty for normal app tap behaviour.
+      default: ""
       selector:
         text:
     delivery_options:
@@ -168,17 +170,17 @@ actions:
   - if:
       - condition: template
         value_template: >-
-          {{ services is not sequence or services is string or services is mapping or not services
+          {{ services is not sequence or services is string or services is mapping
              or services | reject('string') | list | count > 0
              or services | reject('match', '^notify[.]mobile_app_[a-z0-9_]+$') | list | count > 0 }}
     then:
-      - stop: Configure explicit Companion App notification actions for the selected people. No broadcast is allowed.
+      - stop: Use only explicit Companion App notification actions. No broadcast is allowed.
         error: true
   - if:
       - condition: template
         value_template: >-
-          {{ destination is not string or not destination is
-             match('^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:#[A-Za-z0-9_-]+)?$') }}
+          {{ destination is not string or (destination | trim and not (destination | trim) is
+             match('^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:#[A-Za-z0-9_-]+)?$')) }}
     then:
       - stop: Enter a relative dashboard/view link, such as /dashboard-weather/warnings.
         error: true
@@ -197,10 +199,15 @@ actions:
       - condition: template
         value_template: "{{ is_test }}"
     then:
+      - if:
+          - condition: template
+            value_template: "{{ not recipients }}"
+        then:
+          - stop: No mobile notification destinations configured. Synthetic test skipped.
       - action: "{{ notification_script }}"
         data:
           notification_services: "{{ recipients }}"
-          dashboard_path: "{{ destination }}"
+          dashboard_path: "{{ destination | trim }}"
           test_mode: true
           include_summary: "{{ include_summary }}"
           include_safety_advice: "{{ include_safety_advice }}"
@@ -273,18 +280,22 @@ actions:
   - repeat:
       for_each: "{{ changes }}"
       sequence:
-        - action: "{{ notification_script }}"
-          continue_on_error: true
-          data:
-            notification_services: "{{ recipients }}"
-            dashboard_path: "{{ destination }}"
-            source_entity: "{{ source_entity }}"
-            warning: "{{ repeat.item.warning }}"
-            warning_event: "{{ repeat.item.event }}"
-            include_summary: "{{ include_summary }}"
-            include_safety_advice: "{{ include_safety_advice }}"
-            include_image: "{{ include_image }}"
-            replace_previous: "{{ replace_previous }}"
+        - if:
+            - condition: template
+              value_template: "{{ recipients | count > 0 }}"
+          then:
+            - action: "{{ notification_script }}"
+              continue_on_error: true
+              data:
+                notification_services: "{{ recipients }}"
+                dashboard_path: "{{ destination | trim }}"
+                source_entity: "{{ source_entity }}"
+                warning: "{{ repeat.item.warning }}"
+                warning_event: "{{ repeat.item.event }}"
+                include_summary: "{{ include_summary }}"
+                include_safety_advice: "{{ include_safety_advice }}"
+                include_image: "{{ include_image }}"
+                replace_previous: "{{ replace_previous }}"
         - if:
             - condition: template
               value_template: "{{ repeat.item.event != 'clear' }}"

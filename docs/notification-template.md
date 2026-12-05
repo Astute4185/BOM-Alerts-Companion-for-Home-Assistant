@@ -2,7 +2,7 @@
 
 ## Scope
 
-This reusable Home Assistant script blueprint formats and sends one warning per call. It is independent of the dashboard card and does not poll BOM or decide when a warning starts, changes or resolves. The [v0.3 automation](notification-automation.md) owns those decisions and configures Home Assistant people, their explicit Companion App notification actions and a dashboard destination once. It passes the configured destinations into this script. No account-to-device mapping is assumed or implemented in this script.
+This reusable Home Assistant script blueprint formats and sends one warning per call. It is independent of the dashboard card and does not poll BOM or decide when a warning starts, changes or resolves. The [v0.3 automation](notification-automation.md) owns those decisions and configures Home Assistant people, their explicit Companion App notification actions and an optional dashboard destination once. It passes the configured destinations into this script. No account-to-device mapping is assumed or implemented in this script.
 
 The script uses the v0.1 synthetic fixtures and the image schema amendment v2. Enrichment is optional; the existing base warning data remains usable. It does not read the obsolete `image_url` or `image_urls` attributes.
 
@@ -11,8 +11,8 @@ The script uses the v0.1 synthetic fixtures and the image schema amendment v2. E
 1. Commit the blueprint to a feature branch in `Astute4185/ha-bom-alerts-extended`. In GitHub, open `blueprints/script/bom-warning-notification.yaml` on that branch and copy the file URL. Use that actual URL in Home Assistant **Settings → Automations & scenes → Blueprints → Import Blueprint**. Alternatively, copy the YAML file to the HA configuration directory under `blueprints/script/ha-bom-alerts-extended/` and reload scripts. Do not edit the YAML.
 2. Create a script from **BOM Alerts Extended — Notification**. Name it `BOM Alerts Extended Notification`, then select Compact, Standard or Detailed, and optionally change the title prefix or namespace. The namespace must remain stable across calls; distinguish servers if one phone is registered with multiple servers.
 3. Open **Developer tools → Actions** and find the new script by name. For the standalone development test, enter an explicit Companion App action in Notification destinations (find the exact `notify.mobile_app_...` action in the action picker and copy its identifier). Add one entry per test device. Do not use a generic broadcast service. For routine use, configure recipients in the v0.3 automation rather than in this script.
-4. Enter a real dashboard/view path, such as `/dashboard-weather/warnings`, copied from the address bar without the server URL. A simple fragment, e.g. `/dashboard-weather/warnings#bom`, is accepted, but Bubble pop-up navigation must be tested separately. Select New and enable Send synthetic test notification. Leave Warning data and Warning location blank. Run the action.
-5. Confirm the phone receives a clearly labelled TEST notification. Tap its body and the View warnings button separately; confirm each opens the same configured view. Repeat on Android and iOS. Verify that the intended user can access the view. Repeat the test and check that it replaces the previous test notification.
+4. Optionally enter a real dashboard/view path, such as `/dashboard-weather/warnings`, copied from the address bar without the server URL. A simple fragment, e.g. `/dashboard-weather/warnings#bom`, is accepted, but Bubble pop-up navigation must be tested separately. Select New and enable Send synthetic test notification. Leave Warning data and Warning location blank. Run the action.
+5. Confirm the phone receives a clearly labelled TEST notification. If a dashboard link is configured, tap its body and the View warnings button separately; confirm each opens the same configured view. Otherwise verify normal app tap behaviour. Repeat on Android and iOS. Verify that the intended user can access the view. Repeat the test and check that it replaces the previous test notification.
 6. To remove it, run again with Test mode enabled, the same destinations and Clear selected. This uses the same isolated test tag. Mobile OS restrictions may delay or prevent clearing.
 
 The test payload contains synthetic text only; it neither queries BOM nor requires an active warning. To validate images, use a permitted synthetic PNG stored in a configured HA media directory. Call the script with a synthetic warning dictionary using `images: [{sequence: 1, url: /media/local/...png, content_type: image/png}]` and a test source sensor. The fixture paths in the repo are illustrative, not real served images. Verify the attachment over both local and remote Companion App connections. Do not use restricted live bulletins.
@@ -25,7 +25,7 @@ The test payload contains synthetic text only; it neither queries BOM nor requir
 | Standard | Title, optional summary, safety advice, issue time in server local time, next issue and first available image. |
 | Detailed | Standard plus weather situation, details and validity period where supplied. |
 
-The body tap uses `url` (iOS) and `clickAction` (Android), with the same relative dashboard path. View warnings uses the same URI. Official warning is an additional URI action when the source supplies a syntactically valid HTTPS URL. The integration is responsible for the provenance of that URL. The script does not fetch it. URI action behaviour and multiple URI buttons on iOS require device verification. Notification length and rendering are subject to OS limits; a detailed notification is not a replacement for the complete warning bulletin.
+When a dashboard path is provided, the body tap uses `url` (iOS) and `clickAction` (Android), with the same relative dashboard path. View warnings uses the same URI. If the path is blank, these fields and the View warnings button are omitted. Official warning is an additional URI action when the source supplies a syntactically valid HTTPS URL. The integration is responsible for the provenance of that URL. The script does not fetch it. URI action behaviour and multiple URI buttons on iOS require device verification. Notification length and rendering are subject to OS limits; a detailed notification is not a replacement for the complete warning bulletin.
 
 ## Calling contract used by v0.3
 
@@ -33,8 +33,8 @@ Use the created script entity directly and pass the following fields as action d
 
 | Field | Type | Required / default |
 | --- | --- | --- |
-| `notification_services` | List of `notify.mobile_app_*` action names | Required; explicit resolved destinations only. |
-| `dashboard_path` | HA-relative path | Required except clear. |
+| `notification_services` | List of `notify.mobile_app_*` action names | Optional; defaults to `[]` (no mobile delivery). Explicit resolved destinations only. |
+| `dashboard_path` | HA-relative path | Optional; defaults to an empty string. |
 | `source_entity` | Sensor entity ID | Required except synthetic test. |
 | `warning` | Single warning mapping | Required except synthetic test; nonempty string ID required. |
 | `warning_event` | `new`, `updated`, `resolved`, `clear` | `new`. |
@@ -69,7 +69,7 @@ Tests load the actual YAML with a safe `!input` loader, reject duplicate keys, r
 ## Release checklist (pending runtime validation)
 
 - Import the blueprint and create a script in HA without YAML edits; minimum HA version 2025.1 is provisional until import is tested.
-- Test missing/invalid destination, invalid service, duplicate destinations, failed device delivery and two registered devices without unintended sends.
+- Test omitted dashboard link, empty destination list, invalid dashboard path, invalid service, duplicate destinations, failed device delivery and two registered devices without unintended sends.
 - Confirm all three presets, synthetic test isolation, missing optional fields, new/updated/resolved/clear calls and tag/group behaviour.
 - Verify actual Android/iOS delivery, tap navigation, both URI buttons, notification replacement and clearing, including multiple connected servers if relevant.
 - Validate authenticated synthetic media, first available frame and missing-file behaviour.

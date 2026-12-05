@@ -162,9 +162,23 @@ class NotificationTests(unittest.TestCase):
                 self.assertEqual(data["actions"][0], {"action": "URI", "title": "View warnings", "uri": path})
 
     def test_invalid_dashboard_navigation(self):
-        for path in ("", "https://example.invalid", "//example.invalid", "/../config", "/dashboard?q=x", "app://other", "/dashboard/%2e%2e"):
+        for path in ("https://example.invalid", "//example.invalid", "/../config", "/dashboard?q=x", "app://other", "/dashboard/%2e%2e"):
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "relative Home Assistant"):
                 payload(dashboard_path=path)
+
+    def test_optional_dashboard(self):
+        for path in ("", "   "):
+            data = payload(dashboard_path=path)["data"]
+            self.assertNotIn("url", data)
+            self.assertNotIn("clickAction", data)
+            self.assertEqual(data["actions"], [{"action": "URI", "title": "Official warning", "uri": warning()["warning_url"]}])
+        data = payload(dashboard_path="", warning=warning("single-warning"))["data"]
+        self.assertNotIn("actions", data)
+        self.assertEqual(BLUEPRINT["fields"]["dashboard_path"]["default"], "")
+
+    def test_optional_recipients(self):
+        self.assertEqual(BLUEPRINT["fields"]["notification_services"]["default"], [])
+        self.assertEqual(evaluate(notification_services=[]), [])
 
     def test_official_link(self):
         self.assertEqual(payload()["data"]["actions"][1]["uri"], warning()["warning_url"])
@@ -190,7 +204,7 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(calls[0][1], calls[1][1])
 
     def test_invalid_recipients_rejected(self):
-        for services in ([], "notify.mobile_app_test", ["notify.notify"], ["light.turn_on"], [1], ["notify.mobile_app_one", "notify.notify"]):
+        for services in ("notify.mobile_app_test", ["notify.notify"], ["light.turn_on"], [1], ["notify.mobile_app_one", "notify.notify"]):
             with self.subTest(services=services), self.assertRaisesRegex(ValueError, "explicit Companion App"):
                 payload(notification_services=services)
 
