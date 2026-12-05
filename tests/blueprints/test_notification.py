@@ -229,6 +229,20 @@ class NotificationTests(unittest.TestCase):
         self.assertNotEqual(original["tag"], payload(warning=warning("single-warning"), source_entity="sensor.other")["data"]["tag"])
         self.assertNotIn("tag", payload(replace_previous=False)["data"])
 
+    def test_readable_group_label(self):
+        data = payload()["data"]
+        self.assertEqual(data["group"], "BOM Weather Warnings — Synthetic Bom Warnings")
+        self.assertEqual(data["tag"], 'bom:' + json.dumps([
+            "bom-alerts-extended", "live", "sensor.synthetic_bom_warnings", warning()["id"]
+        ]))
+        self.assertNotIn("channel", data)
+        self.assertNotEqual(data["group"], payload(source_entity="sensor.other")["data"]["group"])
+        self.assertEqual(payload(test_mode=True)["data"]["group"], "BOM Weather Warnings — Test")
+        self.assertEqual(
+            payload(inputs={"tag_namespace": "other-server"})["data"]["group"],
+            "BOM Weather Warnings — Synthetic Bom Warnings (other-server)",
+        )
+
     def test_resolved(self):
         result = payload(warning_event="resolved", warning=warning("heatwave-warning"))
         self.assertIn("Resolved", result["title"])
