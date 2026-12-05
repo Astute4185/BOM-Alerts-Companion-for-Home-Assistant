@@ -146,7 +146,9 @@ sequence:
         error: true
   - variables:
       recipients: "{{ services | unique | list }}"
-      group_key: "{{ 'bom:' ~ ([tag_namespace, 'test' if is_test else 'live', source] | to_json) }}"
+      group_key: >-
+        {{ 'BOM Weather Warnings — ' ~ ('Test' if is_test else source[7:] | replace('_', ' ') | title)
+           ~ (' (' ~ tag_namespace ~ ')' if tag_namespace != 'bom-alerts-extended' else '') }}
       notification_tag: "{{ 'bom:' ~ ([tag_namespace, 'test' if is_test else 'live', source, item.id] | to_json) }}"
       heading: "{{ item.get('short_title') or item.get('title') or 'Weather warning' }}"
       full_title: "{{ item.get('title') or heading }}"
