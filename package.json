@@ -1,0 +1,19 @@
+{
+  "name": "ha-bom-alerts-extended",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Companion warning automations, notifications and dashboard cards for Home Assistant.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.test.json",
+    "build:contract": "tsc",
+    "test": "npm run build:contract && node --test tests/schema.test.mjs",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
+  }
+}

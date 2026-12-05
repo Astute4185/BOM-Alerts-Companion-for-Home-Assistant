@@ -1,0 +1,5 @@
+{
+  "entity_id": "sensor.synthetic_bom_warnings",
+  "state": "0",
+  "attributes": {}
+}

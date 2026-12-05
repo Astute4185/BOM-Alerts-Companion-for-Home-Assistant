@@ -1,0 +1,51 @@
+{
+  "entity_id": "sensor.synthetic_bom_warnings",
+  "state": "1",
+  "attributes": {
+    "response_timestamp": "2026-01-01T01:05:00Z",
+    "copyright": "Synthetic fixture — no live BOM content",
+    "attribution": "Synthetic fixture",
+    "warnings": [
+      {
+        "id": "TEST_FLOOD_001",
+        "type": "flood_watch",
+        "title": "Synthetic flood watch",
+        "short_title": "Flood Watch",
+        "state": "QLD",
+        "warning_group_type": "major",
+        "issue_time": "2026-01-01T01:00:00Z",
+        "expiry_time": "2026-01-02T00:00:00Z",
+        "phase": "renewal",
+        "summary": "Synthetic flood summary.",
+        "weather_situation": "Synthetic weather situation.",
+        "details": "Synthetic details.",
+        "safety_advice": "Synthetic safety advice.",
+        "next_issue": "Later today.",
+        "warning_number": 7,
+        "validity_period": "Example validity period.",
+        "warning_url": "https://example.invalid/warning",
+        "reference_links": [
+          {
+            "title": "Example information",
+            "url": "https://example.invalid/information"
+          }
+        ],
+        "river_heights": [
+          {
+            "location": "Example Gauge A",
+            "height": 4.85,
+            "unit": "m",
+            "tendency": "rising",
+            "observation_time": "7:15 am"
+          },
+          {
+            "location": "Example Gauge B",
+            "height": -0.15,
+            "unit": "m"
+          }
+        ],
+        "enrichment_status": "complete"
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "entity_id": "sensor.synthetic_bom_warnings",
+  "state": "0",
+  "attributes": {
+    "response_timestamp": "2026-01-01T02:05:00Z",
+    "copyright": "Synthetic fixture — no live BOM content",
+    "attribution": "Synthetic fixture",
+    "warnings": []
+  }
+}

@@ -1,0 +1,40 @@
+# Dependencies and generated output
+node_modules/
+.build/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+*.log
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+.npmrc.local
+secrets.yaml
+secrets.yml
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Local HA testing and private references
+.local/
+home-assistant-data/
+.storage/
+*.db
+*.db-shm
+*.db-wal
+*.zip
+
+# Editor / OS files (shared VS Code configuration is tracked)
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/tasks.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Keep package-lock.json tracked.

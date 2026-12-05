@@ -1,0 +1,36 @@
+{
+  "entity_id": "sensor.synthetic_bom_warnings",
+  "state": "1",
+  "attributes": {
+    "response_timestamp": "2026-01-01T00:05:00Z",
+    "copyright": "Synthetic fixture — no live BOM content",
+    "attribution": "Synthetic fixture",
+    "warnings": [
+      {
+        "id": "TEST_HEAT_003",
+        "type": "heatwave_warning",
+        "title": "Synthetic heatwave warning",
+        "short_title": "Heatwave Warning",
+        "state": "QLD",
+        "warning_group_type": "major",
+        "issue_time": "2026-01-01T00:00:00Z",
+        "expiry_time": "2026-01-02T00:00:00Z",
+        "phase": "new",
+        "summary": "Synthetic heatwave summary.",
+        "enrichment_status": "complete",
+        "images": [
+          {
+            "sequence": 2,
+            "url": "/media/local/bureau_of_meteorology/synthetic/frame2.png",
+            "content_type": "image/png"
+          },
+          {
+            "sequence": 3,
+            "url": "/media/local/bureau_of_meteorology/synthetic/frame3.png",
+            "content_type": "image/png"
+          }
+        ]
+      }
+    ]
+  }
+}
