@@ -1,0 +1,227 @@
+blueprint:
+  name: BOM Alerts Extended — Notification
+  description: >-
+    Format and deliver one warning. The calling automation supplies recipients,
+    location and dashboard path. Use the script's test mode to send a synthetic
+    warning without waiting for an active BOM warning.
+  domain: script
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    presentation:
+      name: Presentation
+      default: standard
+      selector:
+        select:
+          options:
+            - label: Compact
+              value: compact
+            - label: Standard
+              value: standard
+            - label: Detailed
+              value: detailed
+    title_prefix:
+      name: Notification title prefix
+      default: BOM
+      selector:
+        text:
+    tag_namespace:
+      name: Notification namespace
+      description: Use a different value for each HA server if you receive alerts from multiple servers.
+      default: bom-alerts-extended
+      selector:
+        text:
+
+mode: queued
+max: 50
+fields:
+  notification_services:
+    name: Notification destinations
+    description: >-
+      Resolved Companion App actions, e.g. notify.mobile_app_my_phone. Normally supplied by the automation.
+    selector:
+      text:
+        multiple: true
+  dashboard_path:
+    name: Dashboard link
+    description: Relative HA dashboard/view path, e.g. /dashboard-weather/warnings.
+    selector:
+      text:
+  source_entity:
+    name: Warning location
+    description: The source warning sensor entity. Required for real warnings, not test mode.
+    selector:
+      entity:
+        filter:
+          - domain: sensor
+  warning:
+    name: Warning data
+    description: Individual warning dictionary supplied by the calling automation. Leave blank in test mode.
+    selector:
+      object:
+  warning_event:
+    name: Warning event
+    default: new
+    selector:
+      select:
+        options:
+          - new
+          - updated
+          - resolved
+          - clear
+  include_summary:
+    name: Include summary
+    default: true
+    selector:
+      boolean:
+  include_safety_advice:
+    name: Include safety advice
+    default: true
+    selector:
+      boolean:
+  include_image:
+    name: Include image
+    default: true
+    selector:
+      boolean:
+  replace_previous:
+    name: Replace previous notification
+    default: true
+    selector:
+      boolean:
+  test_mode:
+    name: Send synthetic test notification
+    description: No live BOM data or warning sensor is required. Test notifications use a separate tag namespace.
+    default: false
+    selector:
+      boolean:
+
+sequence:
+  - variables:
+      presentation: !input presentation
+      title_prefix: !input title_prefix
+      tag_namespace: !input tag_namespace
+      is_test: "{{ test_mode | default(false) == true }}"
+      event_kind: "{{ warning_event | default('new') }}"
+      destination: "{{ dashboard_path | default('') | trim }}"
+      services: "{{ notification_services | default([]) }}"
+      source: "{{ 'synthetic_test' if is_test else source_entity | default('') }}"
+      item: >-
+        {%- if is_test -%}
+          {{ {'id': 'test', 'title': 'Synthetic flood watch', 'short_title': 'Flood Watch',
+              'summary': 'This is a test notification, not an active weather warning.',
+              'weather_situation': 'Example weather situation.', 'details': 'Example warning details.',
+              'safety_advice': 'Example safety advice.', 'next_issue': 'Example next update'} }}
+        {%- else -%}
+          {{ warning | default({}) }}
+        {%- endif -%}
+  - if:
+      - condition: template
+        value_template: >-
+          {{ item is not mapping or item.get('id') is not string or not item.get('id') | trim
+             or source is not string or (not is_test and not source is match('^sensor[.][a-z0-9_]+$'))
+             or event_kind not in ['new', 'updated', 'resolved', 'clear']
+             or (is_test and event_kind not in ['new', 'clear']) }}
+    then:
+      - stop: Invalid warning identity, source or event. Test mode supports new and clear only.
+        error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ event_kind != 'clear' and (destination is not string or not destination is
+             match('^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:#[A-Za-z0-9_-]+)?$')) }}
+    then:
+      - stop: Enter a relative Home Assistant dashboard/view link, such as /dashboard-weather/warnings.
+        error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ services is not sequence or services is string or services is mapping or not services
+             or services | reject('string') | list | count > 0
+             or services | reject('match', '^notify[.]mobile_app_[a-z0-9_]+$') | list | count > 0 }}
+    then:
+      - stop: Supply one or more explicit Companion App notification actions. No broadcast is allowed.
+        error: true
+  - variables:
+      recipients: "{{ services | unique | list }}"
+      group_key: "{{ 'bom:' ~ ([tag_namespace, 'test' if is_test else 'live', source] | to_json) }}"
+      notification_tag: "{{ 'bom:' ~ ([tag_namespace, 'test' if is_test else 'live', source, item.id] | to_json) }}"
+      heading: "{{ item.get('short_title') or item.get('title') or 'Weather warning' }}"
+      full_title: "{{ item.get('title') or heading }}"
+      notification_title: >-
+        {{ title_prefix }} | {{ 'TEST' if is_test else {'new': 'New', 'updated': 'Updated',
+          'resolved': 'Resolved', 'clear': 'Clear'}[event_kind] }} {{ heading }}
+      notification_message: |-
+        {%- if event_kind == 'resolved' -%}
+          {{ full_title }} has resolved for this warning location.
+        {%- else -%}
+          {%- set ns = namespace(lines=[full_title]) -%}
+          {%- if include_summary | default(true) and item.get('summary') is string and item.summary -%}
+            {%- set ns.lines = ns.lines + [item.summary] -%}
+          {%- endif -%}
+          {%- if presentation == 'detailed' -%}
+            {%- for key in ['weather_situation', 'details', 'validity_period'] -%}
+              {%- if item.get(key) is string and item[key] -%}
+                {%- set ns.lines = ns.lines + [item[key]] -%}
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {%- if presentation != 'compact' -%}
+            {%- if include_safety_advice | default(true) and item.get('safety_advice') is string and item.safety_advice -%}
+              {%- set ns.lines = ns.lines + ['Safety advice: ' ~ item.safety_advice] -%}
+            {%- endif -%}
+            {%- set issued = as_datetime(item.get('issue_time'), none) if item.get('issue_time') is string else none -%}
+            {%- if issued is not none -%}
+              {%- set ns.lines = ns.lines + ['Issued: ' ~ as_local(issued).strftime('%d %b %Y %H:%M %Z')] -%}
+            {%- endif -%}
+            {%- if item.get('next_issue') is string and item.next_issue -%}
+              {%- set ns.lines = ns.lines + ['Next update: ' ~ item.next_issue] -%}
+            {%- endif -%}
+          {%- endif -%}
+          {{ ns.lines | join('\n\n') }}
+        {%- endif -%}
+      notification_data: >-
+        {%- if event_kind == 'clear' -%}
+          {{ {'tag': notification_tag} }}
+        {%- else -%}
+          {%- set data = {'group': group_key, 'url': destination, 'clickAction': destination} -%}
+          {%- if is_test or replace_previous | default(true) -%}
+            {%- set data = dict(data, tag=notification_tag) -%}
+          {%- endif -%}
+          {%- set actions = [{'action': 'URI', 'title': 'View warnings', 'uri': destination}] -%}
+          {%- set official = item.get('warning_url') -%}
+          {%- if official is string and official is match('^https://[A-Za-z0-9.-]+(?::[0-9]+)?(?:[/?#][^\\s]*)?$') and event_kind != 'resolved' -%}
+            {%- set actions = actions + [{'action': 'URI', 'title': 'Official warning', 'uri': official}] -%}
+          {%- endif -%}
+          {%- set data = dict(data, actions=actions) -%}
+          {%- set images = item.get('images', []) -%}
+          {%- if event_kind != 'resolved' and presentation != 'compact' and include_image | default(true)
+                and images is sequence and images is not string and images is not mapping and images
+                and images[0] is mapping -%}
+            {%- set image = images[0].get('url') -%}
+            {%- if image is string and image is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
+                  and '/..' not in image and images[0].get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] -%}
+              {%- set data = dict(data, image=image) -%}
+            {%- endif -%}
+          {%- endif -%}
+          {{ data }}
+        {%- endif -%}
+  - repeat:
+      for_each: "{{ recipients }}"
+      sequence:
+        - if:
+            - condition: template
+              value_template: "{{ event_kind == 'clear' }}"
+          then:
+            - action: "{{ repeat.item }}"
+              continue_on_error: true
+              data:
+                message: clear_notification
+                data: "{{ notification_data }}"
+          else:
+            - action: "{{ repeat.item }}"
+              continue_on_error: true
+              data:
+                title: "{{ notification_title }}"
+                message: "{{ notification_message }}"
+                data: "{{ notification_data }}"

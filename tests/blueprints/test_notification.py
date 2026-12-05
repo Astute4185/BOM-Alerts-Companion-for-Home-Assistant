@@ -1,0 +1,244 @@
+"""Offline tests of the actual blueprint templates, not a HA runtime emulator.
+
+Only HA-specific helpers used in these templates are stubbed. Blueprint import,
+service dispatch, mobile rendering and access control require real HA testing.
+"""
+
+import json
+import re
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import yaml
+from jinja2 import StrictUndefined
+from jinja2.nativetypes import NativeEnvironment
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class BlueprintLoader(yaml.SafeLoader):
+    """Read HA's !input marker without executing arbitrary YAML tags."""
+
+
+def unique_mapping(loader, node):
+    result = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node)
+        if key in result:
+            raise ValueError(f"Duplicate YAML key: {key}")
+        result[key] = loader.construct_object(value_node)
+    return result
+
+
+BlueprintLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping
+)
+BlueprintLoader.add_constructor("!input", lambda loader, node: ("input", loader.construct_scalar(node)))
+
+BLUEPRINT = yaml.load(
+    (ROOT / "blueprints/script/bom-warning-notification.yaml").read_text(encoding="utf-8"),
+    Loader=BlueprintLoader,
+)
+
+
+def as_datetime(value, default=None):
+    try:
+        return datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        return default
+
+
+ENV = NativeEnvironment(undefined=StrictUndefined)
+ENV.tests["match"] = lambda value, pattern: bool(re.match(pattern, value))
+ENV.filters["to_json"] = json.dumps
+ENV.globals.update(
+    as_datetime=as_datetime,
+    as_local=lambda value: value.astimezone(timezone(timedelta(hours=10), "AEST")),
+)
+
+
+def warning(name="flood-warning", index=0):
+    path = ROOT / "tests/fixtures" / f"{name}.json"
+    return json.loads(path.read_text(encoding="utf-8"))["attributes"]["warnings"][index]
+
+
+def render(value, context):
+    if isinstance(value, tuple) and value[0] == "input":
+        return context["inputs"][value[1]]
+    if isinstance(value, str) and ("{{" in value or "{%" in value):
+        return ENV.from_string(value).render(**context)
+    if isinstance(value, dict):
+        return {key: render(val, context) for key, val in value.items()}
+    return value
+
+
+def evaluate(presentation="standard", inputs=None, **overrides):
+    """Evaluate variables, guards and dispatch payloads from blueprint itself."""
+    defaults = {key: val["default"] for key, val in BLUEPRINT["blueprint"]["input"].items()}
+    defaults.update(presentation=presentation, **(inputs or {}))
+    context = {
+        "inputs": defaults,
+        "warning": warning(),
+        "source_entity": "sensor.synthetic_bom_warnings",
+        "notification_services": ["notify.mobile_app_test_phone"],
+        "dashboard_path": "/dashboard-weather/warnings",
+        **overrides,
+    }
+    calls = []
+    for step in BLUEPRINT["sequence"]:
+        if "variables" in step:
+            for key, value in step["variables"].items():
+                context[key] = render(value, context)
+        elif "if" in step:
+            if render(step["if"][0]["value_template"], context):
+                raise ValueError(step["then"][0]["stop"])
+        elif "repeat" in step:
+            repeat = step["repeat"]
+            for item in render(repeat["for_each"], context):
+                scoped = {**context, "repeat": {"item": item}}
+                branch = repeat["sequence"][0]
+                action = branch["then" if render(branch["if"][0]["value_template"], scoped) else "else"][0]
+                calls.append((render(action["action"], scoped), render(action["data"], scoped)))
+        else:
+            raise AssertionError(f"Unhandled blueprint step: {step}")
+    return calls
+
+
+def payload(**kwargs):
+    return evaluate(**kwargs)[0][1]
+
+
+class NotificationTests(unittest.TestCase):
+    def test_structure(self):
+        self.assertEqual(BLUEPRINT["blueprint"]["domain"], "script")
+        self.assertEqual(BLUEPRINT["mode"], "queued")
+        self.assertIn("notification_services", BLUEPRINT["fields"])
+        self.assertIn("dashboard_path", BLUEPRINT["fields"])
+        self.assertNotIn("trigger", BLUEPRINT)
+
+    def test_standard(self):
+        result = payload()
+        self.assertEqual(result["title"], "BOM | New Flood Watch")
+        for text in ("Synthetic flood summary.", "Safety advice:", "01 Jan 2026 11:00 AEST", "Next update: Later today."):
+            self.assertIn(text, result["message"])
+        self.assertNotIn("Synthetic details.", result["message"])
+        self.assertNotIn("image", result["data"])
+
+    def test_compact(self):
+        result = payload(presentation="compact", warning=warning("heatwave-warning"))
+        self.assertIn("Synthetic heatwave summary.", result["message"])
+        self.assertNotIn("Issued:", result["message"])
+        self.assertNotIn("image", result["data"])
+
+    def test_detailed(self):
+        result = payload(presentation="detailed")
+        self.assertIn("Synthetic weather situation.", result["message"])
+        self.assertIn("Synthetic details.", result["message"])
+        self.assertIn("Example validity period.", result["message"])
+
+    def test_optional_toggles(self):
+        result = payload(include_summary=False, include_safety_advice=False)
+        self.assertNotIn("Synthetic flood summary.", result["message"])
+        self.assertNotIn("Safety advice:", result["message"])
+        self.assertNotIn("image", payload(warning=warning("heatwave-warning"), include_image=False)["data"])
+
+    def test_base_warning(self):
+        result = payload(warning=warning("single-warning"))
+        self.assertIn("Synthetic flood watch", result["message"])
+        self.assertNotIn("None", result["message"])
+        self.assertEqual(len(result["data"]["actions"]), 1)
+
+    def test_missing_issue_time_and_bad_optional_fields(self):
+        result = payload(warning={"id": "x", "title": "Test", "summary": None, "details": 123, "issue_time": "invalid"}, presentation="detailed")
+        self.assertEqual(result["message"], "Test")
+
+    def test_dashboard_navigation(self):
+        for path in ("/lovelace/0", "/dashboard-weather/warnings", "/dashboard-weather/warnings#bom"):
+            with self.subTest(path=path):
+                data = payload(dashboard_path=path)["data"]
+                self.assertEqual(data["url"], path)
+                self.assertEqual(data["clickAction"], path)
+                self.assertEqual(data["actions"][0], {"action": "URI", "title": "View warnings", "uri": path})
+
+    def test_invalid_dashboard_navigation(self):
+        for path in ("", "https://example.invalid", "//example.invalid", "/../config", "/dashboard?q=x", "app://other", "/dashboard/%2e%2e"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "relative Home Assistant"):
+                payload(dashboard_path=path)
+
+    def test_official_link(self):
+        self.assertEqual(payload()["data"]["actions"][1]["uri"], warning()["warning_url"])
+        for url in ("javascript:alert(1)", "http://example.invalid", "https://user@example.invalid", "https://example.invalid/a b"):
+            with self.subTest(url=url):
+                self.assertEqual(len(payload(warning={**warning(), "warning_url": url})["data"]["actions"]), 1)
+
+    def test_ordered_images(self):
+        for name in ("single-image", "heatwave-warning", "image-gap", "first-image-failed"):
+            with self.subTest(name=name):
+                item = warning(name)
+                self.assertEqual(payload(warning=item)["data"]["image"], item["images"][0]["url"])
+
+    def test_image_unavailable_or_legacy(self):
+        for extra in ({}, {"images": []}, {"images": None}, {"image_url": "/media/local/old.png"}, {"images": ["bad"]}, {"images": [{"url": "https://example.invalid/x.png", "content_type": "image/png"}]}, {"images": [{"url": "/media/local/../private.png", "content_type": "image/png"}]}):
+            with self.subTest(extra=extra):
+                self.assertNotIn("image", payload(warning={**warning(), **extra})["data"])
+
+    def test_recipients_deduplicated(self):
+        a, b = "notify.mobile_app_one", "notify.mobile_app_two"
+        calls = evaluate(notification_services=[a, a, b])
+        self.assertEqual([service for service, _ in calls], [a, b])
+        self.assertEqual(calls[0][1], calls[1][1])
+
+    def test_invalid_recipients_rejected(self):
+        for services in ([], "notify.mobile_app_test", ["notify.notify"], ["light.turn_on"], [1], ["notify.mobile_app_one", "notify.notify"]):
+            with self.subTest(services=services), self.assertRaisesRegex(ValueError, "explicit Companion App"):
+                payload(notification_services=services)
+
+    def test_identity_validation(self):
+        for item in ({}, None, {"id": 1}, {"id": " "}):
+            with self.subTest(item=item), self.assertRaisesRegex(ValueError, "Invalid warning identity"):
+                payload(warning=item)
+        with self.assertRaisesRegex(ValueError, "Invalid warning identity"):
+            payload(source_entity="")
+        with self.assertRaisesRegex(ValueError, "Invalid warning identity"):
+            payload(warning_event="unknown")
+
+    def test_replacement_tag(self):
+        original = payload(warning=warning("single-warning"))["data"]
+        updated = payload(warning=warning("revised-warning"), warning_event="updated")
+        self.assertIn("Updated", updated["title"])
+        self.assertIsInstance(original["tag"], str)
+        self.assertIsInstance(original["group"], str)
+        self.assertEqual(original["tag"], updated["data"]["tag"])
+        self.assertNotEqual(original["tag"], payload(warning=warning("heatwave-warning"))["data"]["tag"])
+        self.assertEqual(original["group"], payload(warning=warning("heatwave-warning"))["data"]["group"])
+        self.assertNotEqual(original["tag"], payload(warning=warning("single-warning"), source_entity="sensor.other")["data"]["tag"])
+        self.assertNotIn("tag", payload(replace_previous=False)["data"])
+
+    def test_resolved(self):
+        result = payload(warning_event="resolved", warning=warning("heatwave-warning"))
+        self.assertIn("Resolved", result["title"])
+        self.assertIn("has resolved for this warning location", result["message"])
+        self.assertNotIn("image", result["data"])
+        self.assertEqual(len(result["data"]["actions"]), 1)
+
+    def test_clear(self):
+        result = payload(warning_event="clear", dashboard_path="")
+        self.assertEqual(result, {"message": "clear_notification", "data": {"tag": payload()["data"]["tag"]}})
+
+    def test_synthetic_mode(self):
+        result = payload(test_mode=True, warning=None, source_entity=None, replace_previous=False)
+        self.assertIn("TEST", result["title"])
+        self.assertIn("not an active weather warning", result["message"])
+        self.assertNotEqual(result["data"]["tag"], payload()["data"]["tag"])
+        clear = payload(test_mode=True, warning_event="clear", warning=None, source_entity=None, dashboard_path="")
+        self.assertEqual(clear["data"]["tag"], result["data"]["tag"])
+
+    def test_custom_prefix_and_namespace(self):
+        result = payload(inputs={"title_prefix": "Weather", "tag_namespace": "other-server"})
+        self.assertTrue(result["title"].startswith("Weather |"))
+        self.assertNotEqual(result["data"]["tag"], payload()["data"]["tag"])
+
+
+if __name__ == "__main__":
+    unittest.main()
