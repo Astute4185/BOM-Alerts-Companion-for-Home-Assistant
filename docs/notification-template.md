@@ -2,7 +2,7 @@
 
 ## Scope
 
-This reusable Home Assistant script blueprint formats and sends one warning per call. It is independent of the dashboard card and does not poll BOM or decide when a warning starts, changes or resolves. The v0.3 automation will own those decisions and configure Home Assistant users and a dashboard destination once. It will pass the resolved mobile notification actions and destination into this script. No account-to-device mapping is assumed or implemented here.
+This reusable Home Assistant script blueprint formats and sends one warning per call. It is independent of the dashboard card and does not poll BOM or decide when a warning starts, changes or resolves. The [v0.3 automation](notification-automation.md) owns those decisions and configures Home Assistant people, their explicit Companion App notification actions and a dashboard destination once. It passes the configured destinations into this script. No account-to-device mapping is assumed or implemented in this script.
 
 The script uses the v0.1 synthetic fixtures and the image schema amendment v2. Enrichment is optional; the existing base warning data remains usable. It does not read the obsolete `image_url` or `image_urls` attributes.
 
@@ -10,7 +10,7 @@ The script uses the v0.1 synthetic fixtures and the image schema amendment v2. E
 
 1. Commit the blueprint to a feature branch in `Astute4185/ha-bom-alerts-extended`. In GitHub, open `blueprints/script/bom-warning-notification.yaml` on that branch and copy the file URL. Use that actual URL in Home Assistant **Settings → Automations & scenes → Blueprints → Import Blueprint**. Alternatively, copy the YAML file to the HA configuration directory under `blueprints/script/ha-bom-alerts-extended/` and reload scripts. Do not edit the YAML.
 2. Create a script from **BOM Alerts Extended — Notification**. Name it `BOM Alerts Extended Notification`, then select Compact, Standard or Detailed, and optionally change the title prefix or namespace. The namespace must remain stable across calls; distinguish servers if one phone is registered with multiple servers.
-3. Open **Developer tools → Actions** and find the new script by name. For the standalone development test, enter an explicit Companion App action in Notification destinations (find the exact `notify.mobile_app_...` action in the action picker and copy its identifier). Add one entry per test device. Do not use a generic broadcast service. This is a temporary test interface, not the final user picker.
+3. Open **Developer tools → Actions** and find the new script by name. For the standalone development test, enter an explicit Companion App action in Notification destinations (find the exact `notify.mobile_app_...` action in the action picker and copy its identifier). Add one entry per test device. Do not use a generic broadcast service. For routine use, configure recipients in the v0.3 automation rather than in this script.
 4. Enter a real dashboard/view path, such as `/dashboard-weather/warnings`, copied from the address bar without the server URL. A simple fragment, e.g. `/dashboard-weather/warnings#bom`, is accepted, but Bubble pop-up navigation must be tested separately. Select New and enable Send synthetic test notification. Leave Warning data and Warning location blank. Run the action.
 5. Confirm the phone receives a clearly labelled TEST notification. Tap its body and the View warnings button separately; confirm each opens the same configured view. Repeat on Android and iOS. Verify that the intended user can access the view. Repeat the test and check that it replaces the previous test notification.
 6. To remove it, run again with Test mode enabled, the same destinations and Clear selected. This uses the same isolated test tag. Mobile OS restrictions may delay or prevent clearing.
@@ -27,7 +27,7 @@ The test payload contains synthetic text only; it neither queries BOM nor requir
 
 The body tap uses `url` (iOS) and `clickAction` (Android), with the same relative dashboard path. View warnings uses the same URI. Official warning is an additional URI action when the source supplies a syntactically valid HTTPS URL. The integration is responsible for the provenance of that URL. The script does not fetch it. URI action behaviour and multiple URI buttons on iOS require device verification. Notification length and rendering are subject to OS limits; a detailed notification is not a replacement for the complete warning bulletin.
 
-## Calling contract for v0.3
+## Calling contract used by v0.3
 
 Use the created script entity directly and pass the following fields as action data. Direct invocation waits for the script sequence to finish; delivery receipt is not guaranteed.
 
@@ -46,7 +46,7 @@ Use the created script entity directly and pass the following fields as action d
 
 The caller is responsible for verifying selected users and mapping them to their actual registered destinations. The script deduplicates destinations, rejects invalid service names before sending, and attempts each explicitly supplied destination independently. HA logs dispatch failures; the script does not report delivery receipts or silently fall back to a broadcast. The selected recipients' access to the dashboard is a setup/runtime check, not inferred from the path.
 
-Group and tag are stable strings scoped by namespace, test/live, source entity and warning identity (group excludes warning identity). A revision changes the message but not the tag. Resolved notifications omit stale images and official links. Clear uses Companion's `clear_notification` command with the stable tag. If replacement is disabled, notifications are untagged and cannot be reliably cleared; the v0.3 automation must account for this. Test notifications are always tagged separately so they can be cleared. Queue mode preserves call order; maximum queued/running runs is 50, a provisional resource limit. No critical alerts or acknowledgement are implemented.
+Group and tag are stable strings scoped by namespace, test/live, source entity and warning identity (group excludes warning identity). A revision changes the message but not the tag. Resolved notifications omit stale images and official links. Clear uses Companion's `clear_notification` command with the stable tag. If replacement is disabled, notifications are untagged and cannot be reliably cleared; the v0.3 automation accounts for this. Test notifications are always tagged separately so they can be cleared. Queue mode preserves call order; maximum queued/running runs is 50, a provisional resource limit. No critical alerts or acknowledgement are implemented.
 
 The attachment is selected from `images[0]`, even when sequence is not 1. The collection is assumed to be ordered by the integration. Missing, malformed or unsupported image metadata yields a text-only notification. Only relative `/media/` paths with a simple safe path shape and PNG/JPEG/GIF MIME types are accepted. No remote fetch, base64, or legacy aliases. Media availability and authentication are not proved by the offline tests.
 
