@@ -1,0 +1,265 @@
+"""Exercise the actual automation templates and the existing notification payload.
+
+This is offline validation, not a Home Assistant execution engine.
+"""
+
+import json
+import unittest
+from pathlib import Path
+
+import yaml
+from jinja2 import StrictUndefined
+from jinja2.nativetypes import NativeEnvironment
+from jinja2.sandbox import ImmutableSandboxedEnvironment
+
+from test_notification import BlueprintLoader, ENV as NOTIFICATION_ENV, evaluate
+
+ROOT = Path(__file__).resolve().parents[2]
+BLUEPRINT = yaml.load(
+    (ROOT / "blueprints/automation/bom-warning-notifications.yaml").read_text(encoding="utf-8"),
+    Loader=BlueprintLoader,
+)
+class SandboxNativeEnvironment(ImmutableSandboxedEnvironment, NativeEnvironment):
+    """Approximate HA sandbox restrictions while preserving native values."""
+
+
+ENV = SandboxNativeEnvironment(undefined=StrictUndefined)
+ENV.tests["match"] = NOTIFICATION_ENV.tests["match"]
+SOURCE = "sensor.synthetic_bom_warnings"
+SCRIPT = "script.bom_notification"
+PHONE = "notify.mobile_app_test_phone"
+PERSON = "person.test"
+
+
+def snapshot(name):
+    return json.loads((ROOT / "tests/fixtures" / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def with_warnings(*items):
+    return {"state": str(len(items)), "attributes": {"warnings": list(items)}}
+
+
+def warning(name="single-warning", index=0):
+    return snapshot(name)["attributes"]["warnings"][index]
+
+
+def run(before=None, after=None, *, startup=False, manual=False, users=None, **overrides):
+    """Render variables and dispatch calls without contacting HA or phones."""
+    inputs = BLUEPRINT["blueprint"]["input"]
+    defaults = {key: value["default"] for key, value in inputs["delivery_options"]["input"].items()}
+    defaults.update(
+        warning_entity=SOURCE, notification_script=SCRIPT, people=[PERSON],
+        notification_services=[PHONE], dashboard_path="/dashboard-weather/warnings",
+    )
+    defaults.update(overrides)
+    linked = {PERSON: "test-user", "person.other": "other-user"} if users is None else users
+
+    class States:
+        def __getitem__(self, entity):
+            return after if entity == SOURCE else None
+
+        def __call__(self, entity):
+            return "off" if entity == SCRIPT else "unknown"
+
+    context = {
+        "states": States(),
+        "state_attr": lambda entity, attr: linked.get(entity) if attr == "user_id" else None,
+    }
+    if not manual:
+        context["trigger"] = {"id": "startup", "platform": "homeassistant"} if startup else {
+            "id": "warning_change", "platform": "state", "from_state": before, "to_state": after,
+        }
+    calls, extras = [], []
+
+    def render(value, scope):
+        if isinstance(value, tuple) and value[0] == "input":
+            return defaults[value[1]]
+        if isinstance(value, str) and ("{{" in value or "{%" in value):
+            return ENV.from_string(value).render(**scope)
+        if isinstance(value, dict):
+            return {key: render(val, scope) for key, val in value.items()}
+        return value
+
+    class StopRun(Exception):
+        pass
+
+    def execute(steps, scope):
+        for step in steps:
+            if "variables" in step:
+                for key, value in step["variables"].items():
+                    scope[key] = render(value, scope)
+            elif "if" in step:
+                if render(step["if"][0]["value_template"], scope):
+                    execute(render(step["then"], scope), scope)
+            elif "repeat" in step:
+                for item in render(step["repeat"]["for_each"], scope):
+                    execute(step["repeat"]["sequence"], {**scope, "repeat": {"item": item}})
+            elif "stop" in step:
+                if step.get("error"):
+                    raise ValueError(step["stop"])
+                raise StopRun
+            elif "action" in step:
+                action = render(step["action"], scope)
+                data = render(step.get("data", {}), scope)
+                if action == SCRIPT:
+                    calls.append(data)
+                else:
+                    extras.append(action)
+            else:
+                raise AssertionError(f"Unhandled step: {step}")
+
+    for key, value in BLUEPRINT["variables"].items():
+        context[key] = render(value, context)
+    try:
+        execute(BLUEPRINT["actions"], context)
+    except StopRun:
+        pass
+    return calls, extras
+
+
+def events(before, after, **kwargs):
+    return [(call["warning_event"], call["warning"]["id"]) for call in run(before, after, **kwargs)[0]]
+
+
+class AutomationTests(unittest.TestCase):
+    def setUp(self):
+        self.empty = snapshot("no-warnings")
+        self.one = snapshot("single-warning")
+        self.revised = snapshot("revised-warning")
+        self.id = warning()["id"]
+
+    def test_structure(self):
+        self.assertEqual(BLUEPRINT["blueprint"]["domain"], "automation")
+        self.assertEqual(BLUEPRINT["mode"], "queued")
+        self.assertNotIn("from", BLUEPRINT["triggers"][0])
+        self.assertNotIn("to", BLUEPRINT["triggers"][0])
+
+    def test_new(self):
+        self.assertEqual(events(self.empty, self.one), [("new", self.id)])
+
+    def test_revision_with_same_count(self):
+        self.assertEqual(events(self.one, self.revised), [("updated", self.id)])
+
+    def test_unchanged_and_enrichment_only(self):
+        self.assertEqual(events(self.one, self.one), [])
+        updated = with_warnings({**warning(), "summary": "New enrichment only"})
+        self.assertEqual(events(self.one, updated), [])
+
+    def test_multiple_independent_warnings(self):
+        items = [warning(), warning("heatwave-warning")]
+        self.assertEqual(events(self.empty, with_warnings(*items)), [("new", x["id"]) for x in items])
+        after = with_warnings(warning("revised-warning"), items[1])
+        self.assertEqual(events(with_warnings(*items), after), [("updated", self.id)])
+
+    def test_same_count_replacement(self):
+        other = warning("heatwave-warning")
+        self.assertEqual(events(self.one, with_warnings(other)), [("new", other["id"]), ("clear", self.id)])
+
+    def test_resolved_preferences(self):
+        self.assertEqual(events(self.one, self.empty), [("clear", self.id)])
+        self.assertEqual(events(self.one, self.empty, notify_resolved=True), [("resolved", self.id)])
+        self.assertEqual(events(self.one, self.empty, replace_previous=False), [])
+
+    def test_disabled_notifications(self):
+        self.assertEqual(events(self.empty, self.one, notify_new=False), [])
+        self.assertEqual(events(self.one, self.revised, notify_updated=False), [])
+
+    def test_warning_type_filter(self):
+        self.assertEqual(events(self.empty, self.one, warning_types=["heatwave_warning"]), [])
+        self.assertEqual(events(self.one, self.empty, warning_types=["heatwave_warning"]), [])
+        self.assertEqual(events(self.empty, self.one, warning_types=["flood_watch"]), [("new", self.id)])
+
+    def test_bad_snapshots_do_not_resolve(self):
+        bad = [None, snapshot("unavailable"), snapshot("unknown"), snapshot("malformed"),
+               {"state": "0", "attributes": {"warnings": [warning()]}},
+               with_warnings({"title": "missing ID"}), with_warnings(warning(), warning()),
+               with_warnings(None), {"state": "0", "attributes": {"warnings": ""}}]
+        for item in bad:
+            with self.subTest(item=item):
+                self.assertEqual(events(self.one, item), [])
+                self.assertEqual(events(item, self.empty), [])
+
+    def test_recovery_and_startup(self):
+        unavailable = snapshot("unavailable")
+        self.assertEqual(events(unavailable, self.one), [("new", self.id)])
+        self.assertEqual(events(unavailable, self.one, resend_on_recovery=False), [])
+        self.assertEqual(events(None, self.one, startup=True), [("new", self.id)])
+        self.assertEqual(events(None, self.empty, startup=True), [])
+        self.assertEqual(events(None, self.one, startup=True, resend_on_recovery=False), [])
+        self.assertEqual(events(None, unavailable, startup=True), [])
+
+    def test_missing_revision_is_not_an_update(self):
+        item = warning()
+        item.pop("issue_time")
+        self.assertEqual(events(self.empty, with_warnings(item)), [("new", self.id)])
+        self.assertEqual(events(with_warnings(item), self.one), [])
+        self.assertEqual(events(self.one, with_warnings(item)), [])
+
+    def test_image_refresh_opt_in(self):
+        image = warning("first-image-failed")["images"]
+        after = with_warnings({**warning(), "images": image})
+        self.assertEqual(events(self.one, after), [])
+        self.assertEqual(events(self.one, after, refresh_image=True), [("updated", self.id)])
+        self.assertEqual(events(after, after, refresh_image=True), [])
+        for preference in ("include_image", "replace_previous", "notify_updated"):
+            self.assertEqual(events(self.one, after, refresh_image=True, **{preference: False}), [])
+
+    def test_invalid_image_is_not_a_refresh(self):
+        for images in ([], None, [{"url": "https://example.invalid/x.png", "content_type": "image/png"}],
+                       [{"url": "/media/local/../private.png", "content_type": "image/png"}]):
+            after = with_warnings({**warning(), "images": images})
+            self.assertEqual(events(self.one, after, refresh_image=True), [])
+
+    def test_explicit_recipient_mapping_and_deduplication(self):
+        phone2 = "notify.mobile_app_second_phone"
+        calls, _ = run(self.empty, self.one, people=[PERSON, "person.other", PERSON],
+                       notification_services=[PHONE, phone2, PHONE])
+        self.assertEqual(calls[0]["notification_services"], [PHONE, phone2])
+        for call in evaluate(**calls[0]):
+            self.assertIn(call[0], [PHONE, phone2])
+
+    def test_invalid_people_and_destinations_fail_closed(self):
+        for people in ([], "person.test", ["sensor.test"], ["person.missing"], [PERSON, "person.missing"]):
+            with self.subTest(people=people), self.assertRaises(ValueError):
+                run(self.empty, self.one, people=people)
+        for services in ([], PHONE, ["notify.notify"], ["notify.mobile_app"], [PHONE, "notify.notify"], [1]):
+            with self.subTest(services=services), self.assertRaises(ValueError):
+                run(self.empty, self.one, notification_services=services)
+
+    def test_dashboard_and_script_guard(self):
+        for path in ("", "https://example.invalid", "//host/path", "/../private"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                run(self.empty, self.one, dashboard_path=path)
+        with self.assertRaises(ValueError):
+            run(self.empty, self.one, notification_script="script.missing")
+
+    def test_manual_test_uses_script_and_no_live_actions(self):
+        calls, extras = run(manual=True, additional_actions=[{"action": "light.turn_on"}])
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0]["test_mode"])
+        self.assertEqual(extras, [])
+        self.assertIn("TEST", evaluate(**calls[0])[0][1]["title"])
+
+    def test_additional_actions_not_used_on_clear(self):
+        extra = [{"action": "light.turn_on"}]
+        self.assertEqual(run(self.empty, self.one, additional_actions=extra)[1], ["light.turn_on"])
+        self.assertEqual(run(self.one, self.empty, additional_actions=extra)[1], [])
+        self.assertEqual(run(self.one, self.empty, notify_resolved=True, additional_actions=extra)[1], ["light.turn_on"])
+
+    def test_end_to_end_navigation_and_replacement(self):
+        path = "/dashboard-weather/warnings#bom"
+        new_call = run(self.empty, self.one, dashboard_path=path)[0][0]
+        update_call = run(self.one, self.revised, dashboard_path=path)[0][0]
+        clear_call = run(self.revised, self.empty, dashboard_path=path)[0][0]
+        new = evaluate(**new_call)[0][1]
+        updated = evaluate(**update_call)[0][1]
+        cleared = evaluate(**clear_call)[0][1]
+        self.assertEqual(new["data"]["url"], path)
+        self.assertEqual(new["data"]["clickAction"], path)
+        self.assertEqual(new["data"]["tag"], updated["data"]["tag"])
+        self.assertEqual(cleared["data"]["tag"], new["data"]["tag"])
+        self.assertEqual(cleared["message"], "clear_notification")
+
+
+if __name__ == "__main__":
+    unittest.main()
