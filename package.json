@@ -16,7 +16,8 @@
     "build:contract": "tsc",
     "test": "npm run build:contract && node --test \"tests/**/*.test.mjs\"",
     "test:coverage": "npm run build:contract && node --experimental-test-coverage --test-coverage-include=\".build/**/*.js\" --test \"tests/**/*.test.mjs\"",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm test"
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run build:card",
+    "build:card": "tsc -p tsconfig.card.json"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
