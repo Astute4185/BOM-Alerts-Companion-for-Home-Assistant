@@ -1,0 +1,309 @@
+blueprint:
+  name: BOM Alerts Extended — DEV Notification Automation
+  description: >-
+    DEVELOPMENT ONLY. Monitor the isolated synthetic warnings sensor and deliver new, revised and resolved
+    warnings through the BOM Alerts Extended notification script. Select the
+    intended people and explicitly enter their Companion App notification
+    actions if mobile delivery is wanted. Run actions manually to send a synthetic test notification.
+  domain: automation
+  homeassistant:
+    min_version: "2025.1.0"
+  input:
+    warning_entity:
+      name: Synthetic test warnings sensor
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+          include_entities:
+            - sensor.bom_alerts_dev_warnings
+    notification_script:
+      name: BOM notification script
+      description: Select the script created from the BOM Alerts Extended notification script blueprint.
+      selector:
+        entity:
+          filter:
+            - domain: script
+    people:
+      name: Notification recipients (Home Assistant people)
+      description: Select the people who should receive alerts. Link their accounts in Settings → People.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: person
+    notification_services:
+      name: Notification actions for the selected people
+      description: >-
+        Enter each selected person's exact Companion App action from Developer
+        tools → Actions (e.g. notify.mobile_app_my_phone). Add one entry per
+        device. Leave empty to skip mobile notifications. Device ownership cannot be
+        inferred reliably. For separate preferences, create one automation per person.
+      default: []
+      selector:
+        text:
+          multiple: true
+    dashboard_path:
+      name: Dashboard link
+      description: >-
+        Relative dashboard/view path, e.g. /dashboard-weather/warnings or
+        /dashboard-weather/warnings#bom. Leave empty for normal app tap behaviour.
+      default: ""
+      selector:
+        text:
+    delivery_options:
+      name: Notification preferences
+      collapsed: true
+      input:
+        notify_new:
+          name: Notify on new warnings
+          default: true
+          selector:
+            boolean:
+        notify_updated:
+          name: Notify on revised warnings
+          default: true
+          selector:
+            boolean:
+        notify_resolved:
+          name: Notify on resolved warnings
+          description: When disabled, clear tagged notifications instead (if replacement is enabled).
+          default: false
+          selector:
+            boolean:
+        replace_previous:
+          name: Replace previous notification
+          default: true
+          selector:
+            boolean:
+        include_summary:
+          name: Include summary
+          default: true
+          selector:
+            boolean:
+        include_safety_advice:
+          name: Include safety advice
+          default: true
+          selector:
+            boolean:
+        include_image:
+          name: Include graphic
+          default: true
+          selector:
+            boolean:
+        refresh_image:
+          name: Refresh when an image first becomes available
+          description: Only applies when updates, images and replacement are enabled.
+          default: false
+          selector:
+            boolean:
+        warning_types:
+          name: Warning type filter
+          description: >-
+            Leave empty for all warning types. Otherwise enter exact BOM type
+            values, e.g. flood_watch or heatwave_warning.
+          default: []
+          selector:
+            text:
+              multiple: true
+        resend_on_recovery:
+          name: Reconcile active warnings after restart or unavailable data
+          description: >-
+            Resend currently active warnings when no valid previous snapshot is
+            available. May repeat an alert after restart; replacement tags limit
+            duplicate notification cards. No resolved messages are inferred.
+          default: true
+          selector:
+            boolean:
+        additional_actions:
+          name: Additional actions
+          description: Optional actions after each live new, updated or resolved notification; not run for tests or clearing.
+          default: []
+          selector:
+            action:
+
+mode: queued
+max: 50
+triggers:
+  - trigger: state
+    entity_id: !input warning_entity
+    id: warning_change
+  - trigger: homeassistant
+    event: start
+    id: startup
+
+variables:
+  source_entity: !input warning_entity
+  notification_script: !input notification_script
+  people: !input people
+  services: !input notification_services
+  destination: !input dashboard_path
+  notify_new: !input notify_new
+  notify_updated: !input notify_updated
+  notify_resolved: !input notify_resolved
+  replace_previous: !input replace_previous
+  include_summary: !input include_summary
+  include_safety_advice: !input include_safety_advice
+  include_image: !input include_image
+  refresh_image: !input refresh_image
+  warning_types: !input warning_types
+  resend_on_recovery: !input resend_on_recovery
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ source_entity != 'sensor.bom_alerts_dev_warnings' }}"
+    then:
+      - stop: Development blueprint may only monitor the synthetic warnings sensor.
+        error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ people is not sequence or people is string or people is mapping or not people
+             or people | reject('string') | list | count > 0
+             or people | reject('match', '^person[.][a-z0-9_]+$') | list | count > 0 }}
+    then:
+      - stop: Select at least one Home Assistant person.
+        error: true
+  - repeat:
+      for_each: "{{ people | unique | list }}"
+      sequence:
+        - if:
+            - condition: template
+              value_template: "{{ not state_attr(repeat.item, 'user_id') }}"
+          then:
+            - stop: A selected person is not linked to a Home Assistant user. Check Settings → People.
+              error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ services is not sequence or services is string or services is mapping
+             or services | reject('string') | list | count > 0
+             or services | reject('match', '^notify[.]mobile_app_[a-z0-9_]+$') | list | count > 0 }}
+    then:
+      - stop: Use only explicit Companion App notification actions. No broadcast is allowed.
+        error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ destination is not string or (destination | trim and not (destination | trim) is
+             match('^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:#[A-Za-z0-9_-]+)?$')) }}
+    then:
+      - stop: Enter a relative dashboard/view link, such as /dashboard-weather/warnings.
+        error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ notification_script is not string or not notification_script is match('^script[.][a-z0-9_]+$')
+             or states(notification_script) not in ['on', 'off'] }}
+    then:
+      - stop: Select an available script created from the notification blueprint.
+        error: true
+  - variables:
+      recipients: "{{ services | unique | list }}"
+      is_test: "{{ trigger is not defined or trigger.platform is not defined or trigger.platform is none }}"
+  - if:
+      - condition: template
+        value_template: "{{ is_test }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ not recipients }}"
+        then:
+          - stop: No mobile notification destinations configured. Synthetic test skipped.
+      - action: "{{ notification_script }}"
+        data:
+          notification_services: "{{ recipients }}"
+          dashboard_path: "{{ destination | trim }}"
+          test_mode: true
+          include_summary: "{{ include_summary }}"
+          include_safety_advice: "{{ include_safety_advice }}"
+          include_image: "{{ include_image }}"
+          replace_previous: "{{ replace_previous }}"
+      - stop: Synthetic notification requested. No live warning lifecycle actions performed.
+  - variables:
+      changes: >-
+        {%- macro valid(snapshot) -%}
+          {%- if snapshot is not none and snapshot.state is string
+                and snapshot.state is match('^(0|[1-9][0-9]*)$') -%}
+            {%- set items = snapshot.attributes.get('warnings') -%}
+            {%- if items is sequence and items is not string and items is not mapping
+                  and items | count == snapshot.state | int -%}
+              {%- set ns = namespace(ids=[], ok=true) -%}
+              {%- for item in items -%}
+                {%- if item is not mapping or item.get('id') is not string or not item.id | trim or item.id in ns.ids -%}
+                  {%- set ns.ok = false -%}
+                {%- else -%}
+                  {%- set ns.ids = ns.ids + [item.id] -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {{- 'yes' if ns.ok else 'no' -}}
+            {%- else -%}no{%- endif -%}
+          {%- else -%}no{%- endif -%}
+        {%- endmacro -%}
+        {%- macro has_image(item) -%}
+          {%- set images = item.get('images') -%}
+          {{- 'yes' if images is sequence and images is not string and images is not mapping and images
+                and images[0] is mapping and images[0].get('url') is string
+                and images[0].url is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
+                and '/..' not in images[0].url
+                and images[0].get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] else 'no' -}}
+        {%- endmacro -%}
+        {%- set before = trigger.from_state if trigger.id == 'warning_change' else none -%}
+        {%- set after = trigger.to_state if trigger.id == 'warning_change' else states[source_entity] | default(none) -%}
+        {%- set ns = namespace(events=[]) -%}
+        {%- if valid(after) == 'yes' -%}
+          {%- set current = after.attributes.warnings -%}
+          {%- set prior_valid = valid(before) == 'yes' -%}
+          {%- set prior = before.attributes.warnings if prior_valid else [] -%}
+          {%- set prior_ids = prior | map(attribute='id') | list -%}
+          {%- set current_ids = current | map(attribute='id') | list -%}
+          {%- if prior_valid or resend_on_recovery -%}
+            {%- for item in current if not warning_types or item.get('type') in warning_types -%}
+              {%- if item.id not in prior_ids -%}
+                {%- if notify_new -%}
+                  {%- set ns.events = ns.events + [{'event': 'new', 'warning': item}] -%}
+                {%- endif -%}
+              {%- elif notify_updated -%}
+                {%- set old = prior | selectattr('id', 'eq', item.id) | first -%}
+                {%- set issued = item.get('issue_time') -%}
+                {%- set old_issued = old.get('issue_time') -%}
+                {%- if issued is string and issued | trim and old_issued is string and old_issued | trim -%}
+                  {%- if issued != old_issued or (refresh_image and replace_previous and include_image
+                        and has_image(old) == 'no' and has_image(item) == 'yes') -%}
+                    {%- set ns.events = ns.events + [{'event': 'updated', 'warning': item}] -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endif -%}
+          {%- for item in prior if item.id not in current_ids and (not warning_types or item.get('type') in warning_types) -%}
+            {%- if notify_resolved or replace_previous -%}
+              {%- set ns.events = ns.events + [{'event': 'resolved' if notify_resolved else 'clear', 'warning': item}] -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {{ ns.events }}
+  - repeat:
+      for_each: "{{ changes }}"
+      sequence:
+        - if:
+            - condition: template
+              value_template: "{{ recipients | count > 0 }}"
+          then:
+            - action: "{{ notification_script }}"
+              continue_on_error: true
+              data:
+                notification_services: "{{ recipients }}"
+                dashboard_path: "{{ destination | trim }}"
+                source_entity: "{{ source_entity }}"
+                warning: "{{ repeat.item.warning }}"
+                warning_event: "{{ repeat.item.event }}"
+                include_summary: "{{ include_summary }}"
+                include_safety_advice: "{{ include_safety_advice }}"
+                include_image: "{{ include_image }}"
+                replace_previous: "{{ replace_previous }}"
+        - if:
+            - condition: template
+              value_template: "{{ repeat.item.event != 'clear' }}"
+          then: !input additional_actions
