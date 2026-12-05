@@ -222,16 +222,31 @@ class AutomationTests(unittest.TestCase):
         for people in ([], "person.test", ["sensor.test"], ["person.missing"], [PERSON, "person.missing"]):
             with self.subTest(people=people), self.assertRaises(ValueError):
                 run(self.empty, self.one, people=people)
-        for services in ([], PHONE, ["notify.notify"], ["notify.mobile_app"], [PHONE, "notify.notify"], [1]):
+        for services in (PHONE, ["notify.notify"], ["notify.mobile_app"], [PHONE, "notify.notify"], [1]):
             with self.subTest(services=services), self.assertRaises(ValueError):
                 run(self.empty, self.one, notification_services=services)
 
     def test_dashboard_and_script_guard(self):
-        for path in ("", "https://example.invalid", "//host/path", "/../private"):
+        for path in ("https://example.invalid", "//host/path", "/../private"):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 run(self.empty, self.one, dashboard_path=path)
         with self.assertRaises(ValueError):
             run(self.empty, self.one, notification_script="script.missing")
+
+    def test_optional_dashboard_and_services(self):
+        inputs = BLUEPRINT["blueprint"]["input"]
+        self.assertEqual(inputs["dashboard_path"]["default"], "")
+        self.assertEqual(inputs["notification_services"]["default"], [])
+        calls, _ = run(self.empty, self.one, dashboard_path="")
+        data = evaluate(**calls[0])[0][1]["data"]
+        self.assertNotIn("url", data)
+        self.assertNotIn("clickAction", data)
+        calls, extras = run(self.empty, self.one, notification_services=[], dashboard_path="",
+                            additional_actions=[{"action": "light.turn_on"}])
+        self.assertEqual(calls, [])
+        self.assertEqual(extras, ["light.turn_on"])
+        self.assertEqual(run(manual=True, notification_services=[], dashboard_path=""), ([], []))
+        self.assertEqual(run(self.one, self.empty, notification_services=[]), ([], []))
 
     def test_manual_test_uses_script_and_no_live_actions(self):
         calls, extras = run(manual=True, additional_actions=[{"action": "light.turn_on"}])

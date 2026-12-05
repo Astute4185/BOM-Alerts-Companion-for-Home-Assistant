@@ -2,7 +2,7 @@ blueprint:
   name: BOM Alerts Extended — Notification
   description: >-
     Format and deliver one warning. The calling automation supplies recipients,
-    location and dashboard path. Use the script's test mode to send a synthetic
+    location and optional dashboard path. Use the script's test mode to send a synthetic
     warning without waiting for an active BOM warning.
   domain: script
   homeassistant:
@@ -38,13 +38,15 @@ fields:
   notification_services:
     name: Notification destinations
     description: >-
-      Resolved Companion App actions, e.g. notify.mobile_app_my_phone. Normally supplied by the automation.
+      Resolved Companion App actions, e.g. notify.mobile_app_my_phone. Leave empty to skip mobile delivery.
+    default: []
     selector:
       text:
         multiple: true
   dashboard_path:
     name: Dashboard link
-    description: Relative HA dashboard/view path, e.g. /dashboard-weather/warnings.
+    description: Optional relative HA dashboard/view path, e.g. /dashboard-weather/warnings.
+    default: ""
     selector:
       text:
   source_entity:
@@ -128,19 +130,19 @@ sequence:
   - if:
       - condition: template
         value_template: >-
-          {{ event_kind != 'clear' and (destination is not string or not destination is
-             match('^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:#[A-Za-z0-9_-]+)?$')) }}
+          {{ event_kind != 'clear' and (destination is not string or (destination and not destination is
+             match('^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:#[A-Za-z0-9_-]+)?$'))) }}
     then:
       - stop: Enter a relative Home Assistant dashboard/view link, such as /dashboard-weather/warnings.
         error: true
   - if:
       - condition: template
         value_template: >-
-          {{ services is not sequence or services is string or services is mapping or not services
+          {{ services is not sequence or services is string or services is mapping
              or services | reject('string') | list | count > 0
              or services | reject('match', '^notify[.]mobile_app_[a-z0-9_]+$') | list | count > 0 }}
     then:
-      - stop: Supply one or more explicit Companion App notification actions. No broadcast is allowed.
+      - stop: Use only explicit Companion App notification actions. No broadcast is allowed.
         error: true
   - variables:
       recipients: "{{ services | unique | list }}"
@@ -184,16 +186,21 @@ sequence:
         {%- if event_kind == 'clear' -%}
           {{ {'tag': notification_tag} }}
         {%- else -%}
-          {%- set data = {'group': group_key, 'url': destination, 'clickAction': destination} -%}
+          {%- set data = {'group': group_key} -%}
+          {%- if destination -%}
+            {%- set data = dict(data, url=destination, clickAction=destination) -%}
+          {%- endif -%}
           {%- if is_test or replace_previous | default(true) -%}
             {%- set data = dict(data, tag=notification_tag) -%}
           {%- endif -%}
-          {%- set actions = [{'action': 'URI', 'title': 'View warnings', 'uri': destination}] -%}
+          {%- set actions = [{'action': 'URI', 'title': 'View warnings', 'uri': destination}] if destination else [] -%}
           {%- set official = item.get('warning_url') -%}
           {%- if official is string and official is match('^https://[A-Za-z0-9.-]+(?::[0-9]+)?(?:[/?#][^\\s]*)?$') and event_kind != 'resolved' -%}
             {%- set actions = actions + [{'action': 'URI', 'title': 'Official warning', 'uri': official}] -%}
           {%- endif -%}
-          {%- set data = dict(data, actions=actions) -%}
+          {%- if actions -%}
+            {%- set data = dict(data, actions=actions) -%}
+          {%- endif -%}
           {%- set images = item.get('images', []) -%}
           {%- if event_kind != 'resolved' and presentation != 'compact' and include_image | default(true)
                 and images is sequence and images is not string and images is not mapping and images
