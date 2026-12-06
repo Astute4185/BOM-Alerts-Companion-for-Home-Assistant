@@ -5,6 +5,8 @@ import {
   cardView,
   issueLabel,
   normalizeCardConfig,
+  safeWarningUrl,
+  DETAIL_OPTIONS,
   validNavigation,
   warningSensorOptions,
 } from "../../.build/card-model.js";
@@ -82,7 +84,7 @@ test("configuration defaults and unrelated dashboard options are preserved", () 
   assert.equal(config.navigation_path, "");
   assert.deepEqual(config.grid_options, { columns: 6 });
   assert.throws(() => normalizeCardConfig({ entity: "light.test" }));
-  assert.throws(() => normalizeCardConfig({ mode: "detailed" }));
+  assert.throws(() => normalizeCardConfig({ mode: "unsupported" }));
 });
 test("only local dashboard paths and simple popup fragments are permitted", () => {
   for (const path of [
@@ -124,4 +126,104 @@ test("issue timestamp is formatted only when valid", () => {
   assert.ok(issueLabel("2026-01-01T00:00:00Z"));
   assert.equal(issueLabel("bad timestamp"), "");
   assert.equal(issueLabel(""), "");
+});
+
+test("detailed mode defaults all content controls to visible", () => {
+  const config = normalizeCardConfig({ mode: "detailed" });
+  assert.equal(config.mode, "detailed");
+  for (const [key] of DETAIL_OPTIONS) {
+    assert.equal(config[key], true);
+    assert.equal(normalizeCardConfig({ ...config, [key]: false })[key], false);
+    assert.throws(() => normalizeCardConfig({ [key]: "false" }));
+  }
+});
+
+test("detailed fields are mapped independently of summary fallback", () => {
+  const sensor = fixture("flood-warning");
+  const source = sensor.attributes.warnings[0];
+  const view = cardView(sensor).warnings[0];
+  assert.equal(view.bulletinSummary, source.summary);
+  assert.equal(view.weatherSituation, source.weather_situation);
+  assert.equal(view.details, source.details);
+  assert.equal(view.safetyAdvice, source.safety_advice);
+  assert.equal(view.expiryTime, source.expiry_time);
+  assert.equal(view.nextIssue, source.next_issue);
+  assert.equal(view.validityPeriod, source.validity_period);
+  assert.equal(view.warningNumber, source.warning_number);
+  assert.equal(view.warningUrl, source.warning_url);
+  assert.deepEqual(view.referenceLinks, source.reference_links);
+  delete source.summary;
+  const fallback = cardView(sensor).warnings[0];
+  assert.equal(fallback.bulletinSummary, "");
+  assert.equal(fallback.summary, source.weather_situation);
+});
+
+test("malformed optional detail does not invalidate active warnings", () => {
+  const sensor = fixture("single-warning");
+  Object.assign(sensor.attributes.warnings[0], {
+    summary: [],
+    weather_situation: 1,
+    details: null,
+    safety_advice: {},
+    expiry_time: false,
+    next_issue: [],
+    validity_period: "  ",
+    warning_number: "7",
+    warning_url: "javascript:alert(1)",
+    reference_links: {},
+  });
+  const view = cardView(sensor);
+  assert.equal(view.status, "active");
+  const warning = view.warnings[0];
+  for (const key of [
+    "bulletinSummary",
+    "weatherSituation",
+    "details",
+    "safetyAdvice",
+    "expiryTime",
+    "nextIssue",
+    "validityPeriod",
+    "warningUrl",
+  ]) {
+    assert.equal(warning[key], "", key);
+  }
+  assert.equal(warning.warningNumber, undefined);
+  assert.deepEqual(warning.referenceLinks, []);
+});
+
+test("only absolute credential-free HTTPS bulletin links are retained", () => {
+  assert.equal(
+    safeWarningUrl(" https://example.invalid/warning "),
+    "https://example.invalid/warning",
+  );
+  for (const url of [
+    null,
+    2,
+    "javascript:alert(1)",
+    "data:text/html,test",
+    "//example.invalid",
+    "/local/warning",
+    "http://example.invalid",
+    "https://user:password@example.invalid/",
+    "https://example.invalid/a b",
+    "https:///example.invalid",
+    "https://",
+    "https://example.invalid\\a",
+  ]) {
+    assert.equal(safeWarningUrl(url), "", String(url));
+  }
+  const sensor = fixture("flood-warning");
+  const source = sensor.attributes.warnings[0];
+  source.reference_links.push(
+    null,
+    [],
+    { title: "bad", url: "javascript:alert(1)" },
+    { url: "https://example.invalid/no-title" },
+    source.reference_links[0],
+    { title: "Second", url: "https://example.invalid/second" },
+  );
+  assert.deepEqual(cardView(sensor).warnings[0].referenceLinks, [
+    source.reference_links[0],
+    { title: "Second", url: "https://example.invalid/second" },
+  ]);
 });

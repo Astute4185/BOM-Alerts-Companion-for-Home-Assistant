@@ -1,5 +1,6 @@
 import {
   CARD_TYPE,
+  DETAIL_OPTIONS,
   normalizeCardConfig,
   validNavigation,
   warningSensorOptions,
@@ -13,6 +14,9 @@ const styles = `
   input, select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px;
     font: inherit; color: var(--primary-text-color); background: var(--card-background-color, #fff);
     border: 1px solid var(--divider-color, #777); border-radius: 6px; }
+  fieldset { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--divider-color, #777); }
+  .toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
+  .toggle input { width: 20px; min-height: 20px; accent-color: var(--primary-color); }
   p { color: var(--secondary-text-color); font-size: .85rem; margin: 5px 0 12px; }
 `;
 
@@ -53,7 +57,7 @@ export class BomAlertsCardEditor extends HTMLElement {
     select.value = this.config.entity;
   }
 
-  private change(key: string, value: string): void {
+  private change(key: string, value: string | boolean): void {
     if (!this.config) return;
     this.config = normalizeCardConfig({ ...this.config, [key]: value });
     this.dispatchEvent(
@@ -82,9 +86,32 @@ export class BomAlertsCardEditor extends HTMLElement {
     this.entitySelect = entity;
     const mode = document.createElement("select");
     mode.id = "mode";
-    mode.append(new Option("Compact", "compact"), new Option("Summary", "summary"));
+    mode.append(
+      new Option("Compact", "compact"),
+      new Option("Summary", "summary"),
+      new Option("Detailed", "detailed"),
+    );
     mode.value = this.config.mode;
-    mode.addEventListener("change", () => this.change("mode", mode.value));
+    const content = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    legend.textContent = "Detailed content";
+    content.append(legend);
+    content.hidden = mode.value !== "detailed";
+    for (const [key, labelText] of DETAIL_OPTIONS) {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.id = key;
+      checkbox.checked = this.config[key];
+      checkbox.addEventListener("change", () => this.change(key, checkbox.checked));
+      const label = this.label(labelText, key);
+      label.className = "toggle";
+      label.prepend(checkbox);
+      content.append(label);
+    }
+    mode.addEventListener("change", () => {
+      content.hidden = mode.value !== "detailed";
+      this.change("mode", mode.value);
+    });
     const title = document.createElement("input");
     title.id = "title";
     title.value = this.config.title;
@@ -108,6 +135,7 @@ export class BomAlertsCardEditor extends HTMLElement {
       entity,
       this.label("Presentation", "mode"),
       mode,
+      content,
       this.label("Card title", "title"),
       title,
       this.label("Dashboard or popup link", "navigation"),
