@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BOM Alerts card browser smoke tests</title>
+    <style>
+      body {
+        font: 16px system-ui;
+        max-width: 450px;
+        margin: 20px auto;
+        padding: 10px;
+      }
+      ha-card {
+        display: block;
+      }
+      #result {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Browser smoke tests</h1>
+    <pre id="result">Running…</pre>
+    <main id="sandbox"></main>
+    <script type="module">
+      import { BomAlertsCard } from "../../dist/bom-alerts-card.js";
+      const result = document.querySelector("#result");
+      let passed = 0;
+      function check(condition, label) {
+        if (!condition) throw new Error(label);
+        passed++;
+      }
+      const fixture = async (name) => {
+        const response = await fetch(`../fixtures/${name}.json`);
+        if (!response.ok) throw new Error(`Missing fixture ${name}`);
+        return response.json();
+      };
+      try {
+        const entity = "sensor.bom_alerts_dev_warnings";
+        const config = { entity, mode: "compact", navigation_path: "#warnings" };
+        const card = document.createElement("bom-alerts-card");
+        document.querySelector("#sandbox").append(card);
+        card.setConfig(config);
+        const root = card.shadowRoot;
+        const show = (state) => {
+          card.hass = { states: { [entity]: state } };
+        };
+        check(
+          window.customCards.some((entry) => entry.type === "bom-alerts-card"),
+          "card registration",
+        );
+        show(await fixture("no-warnings"));
+        check(root.textContent.includes("No active warnings"), "clear state");
+        show(await fixture("multiple-warnings"));
+        check(root.querySelectorAll("article").length === 2, "multiple warnings");
+        check(root.querySelector(".count").textContent === "2", "warning count");
+        check(!root.querySelector("article p"), "compact mode");
+        card.setConfig({ ...config, mode: "summary" });
+        show(await fixture("flood-warning"));
+        check(root.querySelector("article p")?.textContent.includes("Synthetic"), "summary mode");
+        const revised = await fixture("revised-warning");
+        revised.attributes.warnings[0].title = "<img src=x onerror=alert(1)>";
+        show(revised);
+        check(
+          root.querySelector("h3").textContent === revised.attributes.warnings[0].title &&
+            !root.querySelector("img"),
+          "same-count update and safe text rendering",
+        );
+        show(await fixture("unavailable"));
+        check(
+          root.textContent.includes("Warning data unavailable") && !root.querySelector(".count"),
+          "unavailable state",
+        );
+        show(await fixture("no-warnings"));
+        check(
+          root.textContent.includes("No active warnings") && !root.querySelector("article"),
+          "resolution",
+        );
+        root.querySelector("a").click();
+        check(location.hash === "#warnings", "native popup fragment navigation");
+        const editor = BomAlertsCard.getConfigElement();
+        editor.setConfig(config);
+        editor.hass = { states: { [entity]: await fixture("no-warnings") } };
+        document.querySelector("#sandbox").append(editor);
+        check(
+          editor.shadowRoot.querySelector("#entity").value === entity,
+          "visual entity selector",
+        );
+        let changed;
+        editor.addEventListener("config-changed", (event) => {
+          changed = event.detail.config;
+        });
+        const mode = editor.shadowRoot.querySelector("#mode");
+        mode.value = "summary";
+        mode.dispatchEvent(new Event("change"));
+        check(
+          changed?.mode === "summary" && changed.entity === entity,
+          "visual editor configuration event",
+        );
+        const path = editor.shadowRoot.querySelector("#navigation");
+        path.value = "javascript:alert(1)";
+        path.dispatchEvent(new Event("change"));
+        check(changed.navigation_path === "#warnings", "invalid navigation rejected");
+        path.value = "/dashboard-weather/warnings";
+        path.dispatchEvent(new Event("change"));
+        check(changed.navigation_path === path.value, "valid navigation saved");
+        show(await fixture("multiple-warnings"));
+        card.style.width = "180px";
+        check(root.querySelector("ha-card").scrollWidth <= 181, "narrow card width");
+        result.textContent = `PASS: ${passed} browser checks`;
+        result.dataset.status = "passed";
+      } catch (error) {
+        result.textContent = `FAIL after ${passed} checks: ${error.message}`;
+        result.dataset.status = "failed";
+      }
+    </script>
+  </body>
+</html>
