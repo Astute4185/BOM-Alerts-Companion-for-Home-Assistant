@@ -21,14 +21,14 @@ python -B -m unittest discover -s tests/blueprints -v
 npm run build:card
 ```
 
-The build uses the existing TypeScript compiler and outputs four ES modules under `dist/`: `bom-alerts-card.js`, `card-model.js`, `editor.js`, and `warning-state.js`. No new npm dependencies or lockfile dependency changes are required. The build configuration and dependency versions are unchanged in v0.5.
+The build emits one self-contained ES module, `dist/bom-alerts-card.js`, using the existing TypeScript compiler and a private synchronous module wrapper. No new dependencies. `npm run test:bundle` checks the actual output. The console reports a content-derived build ID; identical build output before insertion of the ID produces the same ID. GitHub Actions uploads the file as a downloadable `bom-alerts-card-<commit SHA>` artifact after the foundation checks pass. The separate blueprint checks must also pass before merging.
 
 ## Install in Home Assistant for development
 
-1. Create a directory `www/community/bom-alerts-card-v05/` inside the Home Assistant configuration directory. For Container, this means the host folder mounted at `/config/www/community/bom-alerts-card-v05`.
-2. Copy **all four** compiled `.js` files from `dist/` into that directory. Do not copy the TypeScript sources. The modules import one another and must remain together. Alternatively, extract the separately supplied runtime ZIP into the new `bom-alerts-card-v05` directory (the ZIP contains four files at its root).
+1. Download the workflow artifact (GitHub repository → Actions → Foundation checks → successful run → Artifacts), or run `npm run build:card` and download `dist/bom-alerts-card.js` directly from Codespaces Explorer.
+2. Extract the artifact ZIP if needed; copy **only** `bom-alerts-card.js` to `/config/www/community/bom-alerts-card/`. For Container, use the host-mounted configuration directory. Keep a backup of the previous runtime outside the served directory.
 3. If `www` is newly created, restart Home Assistant. Enable Advanced Mode in your user profile if the Resources menu is unavailable.
-4. In **Settings → Dashboards → Resources**, edit the existing card resource (or add it if not installed) to `/local/community/bom-alerts-card-v05/bom-alerts-card.js?v=0.5.0` as a **JavaScript Module**. Refresh the browser/app. Use a fresh versioned folder for subsequent builds to avoid stale imported modules. Do not register both versions: they use the same custom element names. Keep the previous folder for rollback. A version query alone on the main file does not invalidate its imported sibling modules.
+4. Edit the existing dashboard resource to `/local/community/bom-alerts-card/bom-alerts-card.js?v=<commit-or-build-id>` as a JavaScript Module; replace the placeholder with the actual commit or build ID. Do not add a second resource. Hard-refresh the browser and check the console for the matching build ID. No sibling module cache invalidation is necessary. To roll back, restore the previous runtime (all four files if rolling back to the original v0.5 multi-module build), update the URL to a new cache key, and refresh.
 5. Edit your dashboard and add a card. Search for **BOM Alerts Card** under the custom cards. The visual editor supplies a warning sensor dropdown, presentation selector, title and optional dashboard or popup link. Detailed mode exposes four additional content controls. Select the desired sensor; no card YAML is needed.
 
 For the development harness select `sensor.bom_alerts_dev_warnings`. For your live dashboard select the appropriate existing BOM sensor, for example `sensor.upper_coomera_warnings_warnings`. Keep the production notification automation separate from the DEV automation. The card is read-only and requires neither automation to be enabled.
@@ -106,7 +106,7 @@ After building, from the repository root run `python -m http.server 8000 --bind 
 
 - v0.4–v0.5: compact, summary and detailed modes, read-only text, GUI editor, local navigation, expandable details and safety advice. No image rendering yet; `images` remains the sole planned image contract. Legacy image URL aliases are not consumed.
 - v0.6 image gallery, v0.7 river-height table, v0.8 broader dashboard layout compatibility. Badge mode, global card visibility, notification actions and HACS packaging are deferred.
-- No mandatory Lit, bundler or new dependency is introduced for this small increment. The emitted ES modules are suitable for local development; HACS release packaging will be addressed separately.
+- The single-file build uses TypeScript without new npm dependencies. HACS release packaging will be addressed separately.
 - Native Home Assistant execution, real theme styling and mobile navigation must be verified; browser smoke tests alone do not establish these. ESLint and Prettier require the normal local dependency installation.
 - The production implementation plan v2 remains unavailable; the reviewed original plan and image schema amendment v2 define the provisional enrichment contract. Do not commit restricted live BOM bulletin content.
 

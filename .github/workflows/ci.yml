@@ -20,3 +20,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bom-alerts-card-${{ github.sha }}
+          path: dist/bom-alerts-card.js
+          if-no-files-found: error

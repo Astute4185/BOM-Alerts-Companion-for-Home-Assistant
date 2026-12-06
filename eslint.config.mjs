@@ -7,7 +7,7 @@ export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["tests/**/*.{js,mjs,cjs}", "eslint.config.mjs"],
+    files: ["tests/**/*.{js,mjs,cjs}", "scripts/**/*.mjs", "eslint.config.mjs"],
     languageOptions: { globals: globals.node },
   },
 ];
