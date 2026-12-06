@@ -30,9 +30,9 @@ In Developer tools > States, confirm that both expected entity IDs exist and the
 
 ## 2. Install the image fixtures
 
-Find the configured `local` media directory. With the default mapping, copy `media/bom_alerts_dev/` into `/media/` (the resulting directory is `/media/bom_alerts_dev/`, not `/config/www/`). In a container, copy to the host directory mounted at the configured media path. Check that HA can read the files. The expected URLs are `/media/local/bom_alerts_dev/frame1.png`, `frame2.png` and `frame3.png`.
+Find the configured `local` media directory. With the default mapping, copy `media/bom_alerts_dev/` into `/media/` (the resulting directory is `/media/bom_alerts_dev/`, not `/config/www/`). In a container, copy to the host directory mounted at the configured media path. Check that HA can read the files. The expected URLs are `/media/local/bom_alerts_dev/frame1.png`, `frame2.png`, `frame3.png`, and the two SHA-256-prefix PNG files supplied for the new graphic change scenarios. Copy the two new files alongside the original assets when upgrading.
 
-If your installation uses a custom media identifier instead of `local`, either use the existing mapping and adjust the three URLs in the package to match it (search ` /media/local/` or `/media/local/`), or configure a separate supported `local` mapping using your normal HA configuration process. Do not overwrite existing media mappings or directories. Use the Media browser to confirm that the images display. Do not use the image scenarios before this step succeeds. Text-only scenarios can be used without the assets.
+If your installation uses a custom media identifier instead of `local`, either use the existing mapping and adjust the media URLs in the package to match it (search ` /media/local/` or `/media/local/`), or configure a separate supported `local` mapping using your normal HA configuration process. Do not overwrite existing media mappings or directories. Use the Media browser to confirm that the images display. Do not use the image scenarios before this step succeeds. Text-only scenarios can be used without the assets.
 
 ## 3. Set up the development dashboard
 
@@ -93,9 +93,32 @@ Follow the scenarios in this order; each should complete before the next selecti
 | 18 | Restore flood and heatwave | 2 | Reconciliation resends both with same tags if enabled |
 | 19 | Clear warnings | 0 | Both notifications cleared |
 
-For the single-image and first-available-image cases, start at Clear warnings, select Add heatwave warning, then Single heatwave graphic or First graphic missing. Confirm frame 1 or frame 2, respectively, is attached. Clear warnings between the two tests. The current automation refreshes only on the transition from no usable image to a usable image; it does not resend merely because a later frame recovers or the first available frame changes. Verify that tapping the notification opens the dev dashboard. On mobile, expand the notification to see the image. If an image does not render, inspect media serving and the notification script trace before modifying the automation.
+For the single-image and first-available-image cases, start at Clear warnings, select Add heatwave warning, then Single heatwave graphic or First graphic missing. Confirm frame 1 or frame 2, respectively, is attached. Clear warnings between the two tests. The first-image refresh option applies only on the transition from no usable image to a usable image. Material-change mode can also detect changed content hashes at matching positions when the upstream filename convention is used. It does not resend merely because a later frame recovers or the first available position changes. Verify that tapping the notification opens the dev dashboard. On mobile, expand the notification to see the image. If an image does not render, inspect media serving and the notification script trace before modifying the automation.
 
 Optional restart case: from Clear warnings, choose Restore flood and heatwave, ensure the notifications exist, then restart HA during an appropriate test window. The helper restores its last option; with reconciliation enabled, the same tags should be reused, although repeated alerts are possible. Exact deduplication and offline resolutions remain unsupported. Clear warnings before removing the harness. If tags are not cleared on your platform, dismiss the test notifications manually. To test resolved-message mode, switch the dev automation's resolved setting on and repeat the flood-to-clear transition.
+
+### Material-change and exclusion acceptance tests
+
+Upgrade the DEV blueprint and package, copy the two new hashed PNG fixtures into the existing media directory, and update the optional dashboard if used. Validate configuration and restart HA to reload the package. Keep the DEV automation pointed at the same synthetic sensor. Use the dropdown or Developer tools > Actions, changing `option` for each step:
+
+```yaml
+action: input_select.select_option
+target:
+  entity_id: input_select.bom_alerts_dev_scenario
+data:
+  option: Clear warnings
+```
+
+Use default material-change settings, first-image refresh enabled and no exclusions initially. Complete each sequence before the next.
+
+| Select these scenarios in order | Expected |
+| --- | --- |
+| Clear warnings → New flood warning → Update flood warning → Renew flood unchanged → Change flood safety advice | New, revised, then no notification on renewal; revised again on safety advice change despite unchanged issue time |
+| Clear warnings → Add heatwave warning → Heatwave with graphics → Heatwave hashed graphic → Heatwave changed graphic | Two new notifications, first graphic refresh, no alert on legacy-to-hash migration, then one revised heatwave notification with the changed image |
+| Clear warnings; disable suppression; New flood warning → Update flood warning → Renew flood unchanged | New and two revised notifications; restore suppression afterwards |
+| Clear warnings; exclude `heatwave_warning`; Restore flood and heatwave → Clear warnings | Only flood notification, then flood clear; no heatwave delivery or resolution; both still present on sensor before clear |
+
+The optional dashboard has buttons for all four new snapshots. Use the helper dropdown if you do not update the dashboard. Remove the exclusion and clear warnings after testing. The old lifecycle checklist remains valid with the default settings because Update flood warning changes the summary. These are expected runtime outcomes, not completed device tests.
 
 ## 6. Local tests and CI
 
