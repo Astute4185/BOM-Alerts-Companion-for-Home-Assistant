@@ -27,6 +27,52 @@ The test payload contains synthetic text only; it neither queries BOM nor requir
 
 When a dashboard path is provided, the body tap uses `url` (iOS) and `clickAction` (Android), with the same relative dashboard path. View warnings uses the same URI. If the path is blank, these fields and the View warnings button are omitted. Official warning is an additional URI action when the source supplies a syntactically valid HTTPS URL. The integration is responsible for the provenance of that URL. The script does not fetch it. URI action behaviour and multiple URI buttons on iOS require device verification. Notification length and rendering are subject to OS limits; a detailed notification is not a replacement for the complete warning bulletin.
 
+## Warning icons and colours
+
+Two independent script blueprint settings, **Use warning-specific icons** and
+**Use warning-specific colours**, default to enabled. Existing scripts inherit
+these defaults when the updated blueprint is loaded. Disable either setting in
+the script editor to omit the corresponding payload field. No automation inputs
+or changes to the calling contract are required.
+
+The script selects `notification_icon` and Android `color` using the warning's
+`type`, not the title or an inferred severity. Type matching ignores case,
+outer whitespace and a terminal `_warning` suffix. Unrecognised or missing
+values use the generic fallback. The three fixture-backed types are flood
+watch, heatwave warning and severe thunderstorm warning; the other entries are
+explicit candidate type names, not a verified upstream enumeration.
+
+| Type (after normalisation) | Icon | Colour |
+| --- | --- | --- |
+| flood | `mdi:water-alert` | `#1976D2` |
+| flood_watch | `mdi:waves` | `#1976D2` |
+| heatwave | `mdi:sun-thermometer` | `#F57C00` |
+| severe_thunderstorm | `mdi:weather-lightning-rainy` | `#7B1FA2` |
+| severe_weather | `mdi:weather-cloudy-alert` | `#546E7A` |
+| tropical_cyclone | `mdi:weather-hurricane` | `#C62828` |
+| damaging_winds | `mdi:weather-windy` | `#546E7A` |
+| fire_weather | `mdi:fire-alert` | `#D84315` |
+| tsunami | `mdi:tsunami` | `#00838F` |
+| frost | `mdi:snowflake` | `#0288D1` |
+| Unknown | `mdi:alert-circle` | `#F9A825` |
+| Resolved (any type) | `mdi:check-circle` | `#2E7D32` |
+
+New and updated warnings use the same type-specific styling. Synthetic test
+notifications use the flood watch style. Clear commands retain only the tag.
+The icon affects the status bar on Android; the OS may keep the app icon in
+the notification drawer and ignore the requested accent colour. Other platforms
+and older Companion App versions may ignore unsupported styling fields. No
+`icon_url`, hosted graphics, new notification channels or dependencies are added.
+Warning images, existing tags, groups, actions and navigation are unchanged.
+
+Retest with the development harness: clear warnings, new flood warning, update
+flood warning, add heatwave warning, heatwave with graphics (if media is
+installed), resolve flood and clear warnings. Enable resolved notifications
+for the resolved icon test, then disable them and retest clearing. Verify the
+status bar and payload, not a guaranteed colour change in the notification shade.
+Test each toggle independently; existing notifications may retain old styling
+until replaced or dismissed. See the [Companion notification documentation](https://companion.home-assistant.io/docs/notifications/notifications-basic/).
+
 ## Calling contract used by v0.3
 
 Use the created script entity directly and pass the following fields as action data. Direct invocation waits for the script sequence to finish; delivery receipt is not guaranteed.
