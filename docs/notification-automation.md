@@ -21,11 +21,16 @@ For separate recipient preferences, create one automation per person using the s
 | Dashboard link | Empty (normal Companion App tap behaviour) |
 | Notify new | On |
 | Notify revised | On |
+| Suppress unchanged warning renewals | On; compare material content instead of issue time |
+| Notify on river observation changes | Off; matching gauge height, unit or tendency |
+| Notify on expiry time changes | Off |
+| Notify on changed warning graphics | On; matching sequence with content-hash filenames only |
 | Notify resolved | Off (clear tagged notifications instead) |
 | Replace previous | On |
 | Include summary, safety advice, image | On |
 | Refresh on first usable image | Off; requires updated notifications, image inclusion and replacement |
-| Warning type filter | Empty (all types); exact BOM type strings |
+| Only notify for these warning types (optional) | Empty (all types); existing exact-match inclusion filter |
+| Exclude these warning types | Empty (exclude nothing); exact-match multi-select with custom entries |
 | Reconcile after restart/unavailable data | On |
 | Additional actions | None; runs after each requested live notification except clear |
 
@@ -35,10 +40,24 @@ When a dashboard link is configured, the notification script supplies both Andro
 
 A state trigger without `from`/`to` watches attribute changes even when the numeric warning count stays the same. Compare the trigger's actual before and after snapshots, not a later live sensor read. A usable snapshot must have a nonnegative integer state, a matching warnings array, and unique nonempty warning IDs. Reject a malformed snapshot as a whole rather than inferring resolution. A zero count without a valid empty warnings array is not an all-clear. The blueprint uses one queued execution path to preserve transitions up to its queue limit of 50 runs.
 
-- A newly present ID triggers new; an existing ID with a different nonempty `issue_time` triggers updated. Missing issue time does not imply an update. Same revision and text-only enrichment changes do not send duplicates. An opt-in first usable image refresh can update an unchanged revision with the same tag.
+- A newly present eligible ID triggers new. With suppression enabled, an existing eligible ID triggers updated when material content differs between the two valid snapshots, even if `issue_time` is unchanged. Disable suppression to restore updates on changed nonempty issue times. The independent opt-in first usable image refresh still works, subject to its existing delivery preferences.
 - A missing ID in two valid consecutive snapshots triggers resolved when enabled, or a tag clear when replacement is enabled. When neither is enabled, take no action; historical untagged notifications cannot be reliably cleared. Expiry or phase alone does not imply resolution.
 - Unavailable, unknown, inconsistent or malformed snapshots never generate a resolution or clear. On recovery from an unusable prior snapshot, the default is to resend active warnings as new. The startup trigger also reconciles current valid active warnings. This can produce an additional alert around startup or recovery; stable tags replace notification cards, not necessarily audible alerts. Turn reconciliation off to avoid those repeats, accepting that warnings received while offline might be missed until a subsequent valid change. A warning that disappeared during an invalid gap cannot be safely identified or cleared with this stateless approach. Check the dashboard for current state and dismiss stale notifications manually. Persistent cross-restart tracking, exact delivery deduplication and clearing missed resolutions are deferred, not guaranteed.
 - A manual Run actions invocation sends a clearly labelled isolated synthetic test through v0.2, never a live warning. Use the script directly with test mode and event `clear` to remove the test notification.
+
+## Material change detection
+
+By default, the automation compares the same warning ID in consecutive usable snapshots. It compares `type`, `title`, `short_title`, `state`, `warning_group_type`, optional `area_id`, `summary`, `weather_situation`, `details` and `safety_advice`. Whitespace is collapsed before comparison; this is literal text comparison, not semantic analysis. A change in any comparable field triggers an update. The issue timestamp, phase, warning number, next issue, validity-period wording, response timestamp and enrichment status are not themselves material changes. Expiry time is opt-in. River observations are opt-in: compare numeric height, unit and tendency for matching gauge locations, ignoring observation time, row order and added/missing gauges. Official/reference links are not compared.
+
+To avoid alerts caused only by transient enrichment failures or recovery, text fields are compared only when both snapshots contain nonempty strings. Consequently, the first appearance, disappearance, or recovery of optional text is not itself treated as a material change. A new safety instruction in a previously absent field, or a change during a gap in enrichment, may be missed. The automation cannot distinguish a genuine deletion from incomplete data. If you need every new issue, turn **Suppress unchanged warning renewals** off; the old issue-time comparison is then used, with the existing first-image refresh setting. Do not use these notifications as the sole source of official emergency warnings. Text embedded with a new timestamp or administrative wording can still differ and cause an alert.
+
+### Graphics
+
+The proposed upstream convention is a lowercase, 16-hex-character SHA-256 prefix of the actual image bytes as the entire basename (for example `a4ff59e3d24690c2.png`). Only local `/media/` PNG, JPEG or GIF URLs using that convention are compared. Matching positive integer sequence positions with different recognized hashes trigger one update. Full paths, metadata, and collection order do not affect hash comparisons. Legacy filenames, missing/added positions and recovery of unavailable graphics are not evidence of a change; the independent first-image refresh setting covers no-image to usable-image transitions. This also means a changed graphic that was absent in the immediately preceding snapshot cannot be detected by hash comparison. Changes in compression or embedded metadata can alter a hash without visible changes. A filename is not cryptographic proof of content; this relies on the upstream producer implementing the agreed convention. Until then, legacy images do not participate in hash comparisons. The optional graphic change setting is independent of whether attachments are included. It applies only in material-change mode.
+
+### Warning type exclusions
+
+In **Notification preferences → Exclude these warning types**, choose a known type or enter the exact `type` string from the warning sensor (e.g. `heatwave_warning`). The dropdown lists the three types verified in the repository fixtures; other values can be entered manually. Both filters use exact, case-sensitive matching. An empty inclusion list means all types, while an empty exclusion list means exclude none. Exclusion always wins when both lists contain the same type. Excluded types do not trigger new, updated or resolved notifications or additional actions, including on recovery. If an existing warning ID changes from an eligible type to an excluded type, clear its prior tag when replacement is enabled, without claiming it has resolved. An excluded-to-eligible type transition is treated as new. Changing filter settings does not itself clear previous notifications or replay currently active warnings: dismiss stale notifications manually if necessary. The manual synthetic delivery test deliberately bypasses type filtering. The warning sensor and dashboard remain unfiltered.
 
 ## Local tests (Bash)
 
@@ -58,7 +77,7 @@ The offline tests parse the actual YAML, render its Jinja templates with a small
 ## Native runtime release checklist
 
 - Import both blueprints and create the script and automation via the GUI on the supported HA version. Verify selectors, collapsed input section, script invocation and trace. The declared minimum HA 2025.1.0 remains provisional until tested.
-- Use a synthetic warning sensor in an isolated test configuration to exercise zero/one/multiple warnings, a revision with unchanged count, resolution, unavailable data and recovery. For that purpose, temporarily remove the integration filter from a development-only copy of the automation blueprint (do not publish or change the production selector). No live BOM data is required.
+- Use a synthetic warning sensor in an isolated test configuration to exercise zero/one/multiple warnings, a revision with unchanged count, resolution, unavailable data and recovery. Use the supplied DEV blueprint and synthetic package for that purpose; do not change the production selector. No live BOM data is required.
 - Confirm one user with multiple phones, multiple users, missing/unlinked users, empty destination list, invalid actions and duplicate actions. Verify the explicit mapping using the actual recipients' devices. Inspect traces and logs for delivery failures; validate no generic broadcast.
 - Verify native dashboard and optional Bubble fragment tap navigation on Android/iOS, with the recipient's actual permissions. Test both body tap and View warnings, changing the configured path, rich image attachment, replacement and clearing.
 - Restart HA while a warning is active; confirm the documented reconciliation behaviour. Test rapid updates and inspect queue traces.

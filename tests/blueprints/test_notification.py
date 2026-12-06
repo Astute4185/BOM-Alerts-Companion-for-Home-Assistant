@@ -243,6 +243,66 @@ class NotificationTests(unittest.TestCase):
             "BOM Weather Warnings — Synthetic Bom Warnings (other-server)",
         )
 
+    def test_warning_icon_and_colour_mapping(self):
+        cases = {
+            "flood_warning": ("mdi:water-alert", "#1976D2"),
+            "flood_watch": ("mdi:waves", "#1976D2"),
+            "heatwave_warning": ("mdi:sun-thermometer", "#F57C00"),
+            "severe_thunderstorm_warning": ("mdi:weather-lightning-rainy", "#7B1FA2"),
+            "severe_weather_warning": ("mdi:weather-cloudy-alert", "#546E7A"),
+            "tropical_cyclone_warning": ("mdi:weather-hurricane", "#C62828"),
+            "damaging_winds": ("mdi:weather-windy", "#546E7A"),
+            "fire_weather_warning": ("mdi:fire-alert", "#D84315"),
+            "tsunami_warning": ("mdi:tsunami", "#00838F"),
+            "frost_warning": ("mdi:snowflake", "#0288D1"),
+            " HEATWAVE_WARNING ": ("mdi:sun-thermometer", "#F57C00"),
+        }
+        for kind, expected in cases.items():
+            for event in ("new", "updated"):
+                with self.subTest(kind=kind, event=event):
+                    data = payload(warning={**warning(), "type": kind}, warning_event=event)["data"]
+                    self.assertEqual((data["notification_icon"], data["color"]), expected)
+
+    def test_unknown_or_malformed_warning_type(self):
+        for kind in ("future_warning", "", None, 12, [], {"type": "flood_watch"}):
+            with self.subTest(kind=kind):
+                data = payload(warning={**warning(), "type": kind})["data"]
+                self.assertEqual(data["notification_icon"], "mdi:alert-circle")
+                self.assertEqual(data["color"], "#F9A825")
+        item = warning()
+        del item["type"]
+        self.assertEqual(payload(warning=item)["data"]["notification_icon"], "mdi:alert-circle")
+
+    def test_independent_style_toggles_preserve_payload(self):
+        item = warning("heatwave-warning")
+        for event in ("new", "updated", "resolved", "clear"):
+            for icons in (True, False):
+                for colours in (True, False):
+                    with self.subTest(event=event, icons=icons, colours=colours):
+                        baseline = payload(warning=item, warning_event=event, inputs={
+                            "use_warning_icons": False, "use_warning_colours": False,
+                        })
+                        result = payload(warning=item, warning_event=event, inputs={
+                            "use_warning_icons": icons, "use_warning_colours": colours,
+                        })
+                        data = result["data"]
+                        self.assertEqual("notification_icon" in data, icons and event != "clear")
+                        self.assertEqual("color" in data, colours and event != "clear")
+                        data.pop("notification_icon", None)
+                        data.pop("color", None)
+                        self.assertEqual(result, baseline)
+
+    def test_resolved_and_synthetic_styles(self):
+        resolved = payload(warning_event="resolved")["data"]
+        self.assertEqual(resolved["notification_icon"], "mdi:check-circle")
+        self.assertEqual(resolved["color"], "#2E7D32")
+        synthetic = payload(test_mode=True)["data"]
+        self.assertEqual(synthetic["notification_icon"], "mdi:waves")
+        self.assertEqual(synthetic["color"], "#1976D2")
+        self.assertEqual(payload(test_mode=True, warning_event="clear"), {
+            "message": "clear_notification", "data": {"tag": synthetic["tag"]},
+        })
+
     def test_resolved(self):
         result = payload(warning_event="resolved", warning=warning("heatwave-warning"))
         self.assertIn("Resolved", result["title"])

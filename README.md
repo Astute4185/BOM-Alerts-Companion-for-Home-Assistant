@@ -1,2 +1,84 @@
-# ha-bom-alerts-companion
-GUI-configurable BOM weather warnings, notifications and dashboard cards for Home Assistant
+# BOM Alerts Companion for Home Assistant
+
+An independent companion to the Bureau of Meteorology (BOM) integration for Home Assistant, designed to make Australian weather warnings easier to receive, view and manage.
+
+The project extends the existing warning sensor with configurable notifications, automation and, in future releases, interactive dashboard cards. It does not replace the BOM integration or make additional requests to BOM.
+
+> **Development status:** Notification blueprints are implemented and undergoing runtime validation. Dashboard cards and HACS card distribution are planned, not yet available.
+
+## Project components
+
+| Component | Purpose | Status |
+| --- | --- | --- |
+| Notification automation | Detect new, revised and resolved warnings and trigger configured actions. | Available for testing |
+| Notification script | Format and deliver reusable mobile notifications with optional graphics and dashboard navigation. | Available for testing |
+| Dashboard card | Display warnings, detailed information, graphics and flood observations through a visual card editor. | Planned |
+| Development harness | Simulate warning scenarios without modifying live BOM sensors. | Available for development |
+
+## Getting started
+
+You will need Home Assistant with the Bureau of Meteorology custom integration and an enabled warning sensor. Mobile notifications also require the Home Assistant Companion App on the intended devices.
+
+**[Install and configure the notification blueprints →](blueprints/README.md)**
+
+Normal notification setup uses the native Home Assistant GUI and does not require manual YAML editing, additional helpers or a custom dashboard card. Import the two blueprints directly into Home Assistant; HACS installation is not currently available for this project.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[BOM integration] --> B[Warning sensor]
+    B --> C[Notification automation]
+    C --> D[Notification script]
+    D --> E[Mobile notifications]
+    C --> F[Optional household actions]
+    B -. Planned .-> G[Warnings dashboard card]
+    E -->|Optional tap destination| H[Home Assistant dashboard]
+    G -. Planned .-> H
+```
+
+The BOM integration remains the source of warning data. The companion consumes that data, keeps notification processing separate from presentation and does not require a dashboard to be open.
+
+## Planned dashboard experience
+
+The future card will support compact and detailed layouts, expandable warning information, safety advice, image galleries and structured river-height observations. It will use a native visual configuration editor and target standard Home Assistant Sections and Masonry dashboards, with optional compatibility for Bubble Card and other custom layouts.
+
+Native Home Assistant support comes first. Bubble Card will not be a required dependency, and notifications and the dashboard card will work independently.
+
+## Documentation
+
+| Guide | Description |
+| --- | --- |
+| [Notification blueprints](blueprints/README.md) | Installation, configuration, notification behaviour and troubleshooting. |
+| [Data schema](docs/data-schema.md) | Warning sensor contract and optional enrichment. |
+| [Development setup](docs/development.md) | Development environment and quality tooling. |
+| [Development harness](dev/warning-harness/README.md) | Synthetic warning scenarios and native Home Assistant testing. |
+| [Notification script reference](docs/notification-template.md) | Technical script contract and implementation notes. |
+| [Notification automation reference](docs/notification-automation.md) | Lifecycle logic and technical validation. |
+
+## Roadmap
+
+| Phase | Deliverable | Status |
+| --- | --- | --- |
+| v0.1 | Data contract, fixtures and quality tooling | Implemented |
+| v0.2–v0.3 | Notification script and automation | Implemented; runtime validation in progress |
+| Development milestone | Synthetic warning test harness | Available for testing |
+| v0.4–v0.7 | Dashboard card, visual editor, warning details, graphics and flood observations | Planned |
+| v0.8–v0.9 | Native and custom layout compatibility; end-to-end validation | Planned |
+| v1.0 | Public release and planned HACS card distribution | Planned |
+
+## Contributing
+
+Report defects and feature requests through GitHub issues. Include your Home Assistant and BOM integration versions, expected behaviour and actual behaviour. For notification issues, include a sanitised automation or script trace where relevant.
+
+Keep changes focused, use synthetic or authorised fixtures and follow the [development setup](docs/development.md). Run the relevant linting, formatting, TypeScript and unit-test checks before submitting a pull request. Review functionality, simplicity and release readiness before merging.
+
+Do not include live restricted BOM bulletin content, graphics, credentials, private device identifiers or unredacted Home Assistant traces in public issues or test fixtures.
+
+## Acknowledgements and disclaimer
+
+Weather warning data is supplied by the user's installed Bureau of Meteorology integration. This project is independent of the Bureau of Meteorology and Home Assistant and does not imply their endorsement. It provides supplementary notification and presentation functionality, not guaranteed emergency alert delivery. Always consult [official BOM warnings](https://www.bom.gov.au/weather-and-climate/warnings-and-alerts) and relevant emergency authorities for safety-critical decisions.
+
+Use and distribution of BOM data and graphics remain subject to applicable source terms and permissions. This repository does not grant rights to redistribute third-party warning content.
+
+Project licensing is governed by the repository's `LICENSE` file.
