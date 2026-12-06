@@ -173,6 +173,50 @@ views:
                 entity_id: input_select.bom_alerts_dev_scenario
               data:
                 option: Restore flood and heatwave
+          - type: button
+            name: Renew flood unchanged
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Renew flood unchanged
+          - type: button
+            name: Change flood safety advice
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Change flood safety advice
+          - type: button
+            name: Heatwave hashed graphic
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Heatwave hashed graphic
+          - type: button
+            name: Heatwave changed graphic
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Heatwave changed graphic
       - type: markdown
         title: Current synthetic payload
         content: '{% if is_state(''sensor.bom_alerts_dev_warnings'', ''unavailable'') %}

@@ -1,5 +1,6 @@
 """Offline validation of the dev package and real notification lifecycle templates."""
 import copy
+import hashlib
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,6 +94,23 @@ class DevHarnessTests(unittest.TestCase):
         for before, after, expected in cases:
             with self.subTest(before=before, after=after):
                 self.assertEqual(events(snapshot(before), snapshot(after), refresh_image=True), expected)
+
+    def test_material_change_scenarios(self):
+        flood, heat = "TEST_FLOOD_001", "TEST_HEAT_003"
+        for before, after, expected in (
+            ("Update flood warning", "Renew flood unchanged", []),
+            ("Renew flood unchanged", "Change flood safety advice", [("updated", flood)]),
+            ("Heatwave with graphics", "Heatwave hashed graphic", []),
+            ("Heatwave hashed graphic", "Heatwave changed graphic", [("updated", heat)]),
+        ):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(events(snapshot(before), snapshot(after)), expected)
+        for scenario in ("Heatwave hashed graphic", "Heatwave changed graphic"):
+            image = snapshot(scenario)["attributes"]["warnings"][-1]["images"][0]
+            asset = DEV / "media/bom_alerts_dev" / image["url"].rsplit("/", 1)[-1]
+            self.assertEqual(asset.stem, hashlib.sha256(asset.read_bytes()).hexdigest()[:16])
+        self.assertEqual(events(snapshot("Clear warnings"), snapshot("Restore flood and heatwave"),
+                                excluded_warning_types=["heatwave_warning"]), [("new", flood)])
 
     def test_unavailability_recovery_and_startup(self):
         before, after = snapshot("Heatwave with graphics"), snapshot("Sensor unavailable")

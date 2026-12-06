@@ -138,7 +138,8 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(events(self.empty, self.one), [("new", self.id)])
 
     def test_revision_with_same_count(self):
-        self.assertEqual(events(self.one, self.revised), [("updated", self.id)])
+        self.assertEqual(events(self.one, self.revised), [])
+        self.assertEqual(events(self.one, self.revised, suppress_unchanged_renewals=False), [("updated", self.id)])
 
     def test_unchanged_and_enrichment_only(self):
         self.assertEqual(events(self.one, self.one), [])
@@ -148,7 +149,7 @@ class AutomationTests(unittest.TestCase):
     def test_multiple_independent_warnings(self):
         items = [warning(), warning("heatwave-warning")]
         self.assertEqual(events(self.empty, with_warnings(*items)), [("new", x["id"]) for x in items])
-        after = with_warnings(warning("revised-warning"), items[1])
+        after = with_warnings({**warning("revised-warning"), "title": "Changed flood watch"}, items[1])
         self.assertEqual(events(with_warnings(*items), after), [("updated", self.id)])
 
     def test_same_count_replacement(self):
@@ -168,6 +169,97 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(events(self.empty, self.one, warning_types=["heatwave_warning"]), [])
         self.assertEqual(events(self.one, self.empty, warning_types=["heatwave_warning"]), [])
         self.assertEqual(events(self.empty, self.one, warning_types=["flood_watch"]), [("new", self.id)])
+
+    def test_material_text_and_area_changes(self):
+        for field in ("type", "title", "short_title", "state", "warning_group_type", "area_id",
+                      "summary", "weather_situation", "details", "safety_advice"):
+            with self.subTest(field=field):
+                old = with_warnings({**warning(), field: "Original content"})
+                new = with_warnings({**warning(), field: "Changed content"})
+                self.assertEqual(events(old, new), [("updated", self.id)])
+                self.assertEqual(events(old, new, notify_updated=False), [])
+                self.assertEqual(events(old, new, suppress_unchanged_renewals=False), [])
+
+    def test_renewal_metadata_and_whitespace_ignored(self):
+        old = with_warnings({**warning(), "summary": "Synthetic text\nwith spaces"})
+        new = with_warnings({**warning("revised-warning"), "summary": " Synthetic   text with spaces ",
+                             "warning_number": 12, "next_issue": "Tomorrow", "expiry_time": "2026-01-03T00:00:00Z",
+                             "enrichment_status": "complete", "validity_period": "Renewed"})
+        self.assertEqual(events(old, new), [])
+        self.assertEqual(run(old, new, additional_actions=[{"action": "light.turn_on"}]), ([], []))
+        self.assertEqual(events(old, new, notify_expiry_changes=True), [("updated", self.id)])
+
+    def test_partial_enrichment_and_missing_comparable_data(self):
+        full = with_warnings({**warning(), "summary": "Synthetic text", "safety_advice": "Synthetic advice"})
+        for field in (None, "", 123, [], {}):
+            with self.subTest(field=field):
+                partial = with_warnings({**warning("revised-warning"), "summary": field,
+                                         "enrichment_status": "unavailable"})
+                self.assertEqual(events(full, partial), [])
+                self.assertEqual(events(partial, full), [])
+        partial_changed_title = with_warnings({**warning(), "title": "Different affected area"})
+        self.assertEqual(events(full, partial_changed_title), [("updated", self.id)])
+
+    def test_river_changes_opt_in(self):
+        gauge = {"location": "Gauge A", "height": 4.2, "unit": "m", "tendency": "rising", "observation_time": "8:00 am"}
+        second = {**gauge, "location": "Gauge B"}
+        old = with_warnings({**warning(), "river_heights": [gauge, second]})
+        for change in ({"height": 4.3}, {"tendency": "falling"}, {"unit": "cm"}):
+            new = with_warnings({**warning(), "river_heights": [{**gauge, **change}, second]})
+            self.assertEqual(events(old, new), [])
+            self.assertEqual(events(old, new, notify_river_changes=True), [("updated", self.id)])
+        for rows in ([second, {**gauge, "observation_time": "9:00 am"}], [second], [], None,
+                     [None, {**gauge, "height": True}]):
+            self.assertEqual(events(old, with_warnings({**warning(), "river_heights": rows}), notify_river_changes=True), [])
+
+    def test_hash_graphic_changes(self):
+        def graphic(sequence, digest, folder="local"):
+            return {"sequence": sequence, "url": f"/media/{folder}/bom/{digest}.png", "content_type": "image/png"}
+        a = graphic(1, "0123456789abcdef")
+        b = graphic(2, "1234567890123456")
+        c = graphic(2, "1234567890123457")
+        old = with_warnings({**warning(), "images": [a, b]})
+        changed = with_warnings({**warning(), "images": [a, c]})
+        self.assertEqual(events(old, changed), [("updated", self.id)])
+        self.assertEqual(events(old, changed, notify_graphic_changes=False), [])
+        self.assertEqual(events(old, changed, suppress_unchanged_renewals=False), [])
+        for images in ([b, a], [a], [b], [], None, [a, graphic(2, "revision-new")],
+                       [a, graphic(2, "1234567890123456", "other")],
+                       [a, {**b, "title": "Changed caption"}],
+                       [a, {**c, "sequence": 3}], [a, {**c, "content_type": "text/html"}],
+                       [a, {**c, "url": "/media/local/../1234567890123457.png"}]):
+            with self.subTest(images=images):
+                new = with_warnings({**warning(), "images": images})
+                self.assertEqual(events(old, new), [])
+                self.assertEqual(events(new, old), [])
+
+    def test_excluded_types_precede_inclusion_and_suppress_all_delivery(self):
+        flood = warning()
+        heat = warning("heatwave-warning")
+        both = with_warnings(flood, heat)
+        preferences = {"excluded_warning_types": ["flood_watch"],
+                       "warning_types": ["flood_watch", "heatwave_warning"],
+                       "additional_actions": [{"action": "light.turn_on"}]}
+        self.assertEqual(events(self.empty, both, **preferences), [("new", heat["id"])])
+        self.assertEqual(run(self.empty, self.one, **preferences), ([], []))
+        self.assertEqual(run(self.one, self.empty, notify_resolved=True, **preferences), ([], []))
+        self.assertEqual(run(self.one, with_warnings({**flood, "title": "Changed"}), **preferences), ([], []))
+        self.assertEqual(events(None, both, startup=True, **preferences), [("new", heat["id"])])
+        self.assertEqual(events(self.empty, both, excluded_warning_types=["heatwave_warning"]), [("new", self.id)])
+        self.assertTrue(run(manual=True, **preferences)[0][0]["test_mode"])
+
+    def test_type_transition_clears_or_delivers_without_false_resolution(self):
+        excluded = with_warnings({**warning(), "type": "heatwave_warning"})
+        preferences = {"excluded_warning_types": ["heatwave_warning"], "notify_resolved": True}
+        self.assertEqual(events(self.one, excluded, **preferences), [("clear", self.id)])
+        self.assertEqual(events(excluded, self.one, **preferences), [("new", self.id)])
+        self.assertEqual(events(self.one, excluded, replace_previous=False, **preferences), [])
+
+    def test_malformed_type_filter_fails_closed(self):
+        for key in ("warning_types", "excluded_warning_types"):
+            for value in ("flood_watch", [1], {}, None):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    run(self.empty, self.one, **{key: value})
 
     def test_bad_snapshots_do_not_resolve(self):
         bad = [None, snapshot("unavailable"), snapshot("unknown"), snapshot("malformed"),
@@ -264,7 +356,8 @@ class AutomationTests(unittest.TestCase):
     def test_end_to_end_navigation_and_replacement(self):
         path = "/dashboard-weather/warnings#bom"
         new_call = run(self.empty, self.one, dashboard_path=path)[0][0]
-        update_call = run(self.one, self.revised, dashboard_path=path)[0][0]
+        revised = with_warnings({**warning("revised-warning"), "title": "Changed flood watch"})
+        update_call = run(self.one, revised, dashboard_path=path)[0][0]
         clear_call = run(self.revised, self.empty, dashboard_path=path)[0][0]
         new = evaluate(**new_call)[0][1]
         updated = evaluate(**update_call)[0][1]

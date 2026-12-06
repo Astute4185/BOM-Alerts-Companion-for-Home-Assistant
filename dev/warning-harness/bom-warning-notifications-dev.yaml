@@ -65,6 +65,34 @@ blueprint:
           default: true
           selector:
             boolean:
+        suppress_unchanged_renewals:
+          name: Suppress unchanged warning renewals
+          description: >-
+            Compare substantive warning content instead of issue time alone.
+            Disable to restore issue-time-based updates.
+          default: true
+          selector:
+            boolean:
+        notify_river_changes:
+          name: Notify on river observation changes
+          description: Compare height, unit and tendency at matching gauges in material-change mode.
+          default: false
+          selector:
+            boolean:
+        notify_expiry_changes:
+          name: Notify on expiry time changes
+          description: Include expiry time in material-change comparisons.
+          default: false
+          selector:
+            boolean:
+        notify_graphic_changes:
+          name: Notify on changed warning graphics
+          description: >-
+            Compare content hashes in image filenames at matching sequence positions
+            in material-change mode. Requires the upstream hash filename convention.
+          default: true
+          selector:
+            boolean:
         notify_resolved:
           name: Notify on resolved warnings
           description: When disabled, clear tagged notifications instead (if replacement is enabled).
@@ -98,7 +126,7 @@ blueprint:
           selector:
             boolean:
         warning_types:
-          name: Warning type filter
+          name: Only notify for these warning types (optional)
           description: >-
             Leave empty for all warning types. Otherwise enter exact BOM type
             values, e.g. flood_watch or heatwave_warning.
@@ -106,6 +134,24 @@ blueprint:
           selector:
             text:
               multiple: true
+        excluded_warning_types:
+          name: Exclude these warning types
+          description: >-
+            Select or enter exact BOM type values. Leave empty to exclude nothing.
+            Exclusions override the inclusion filter and apply to mobile notifications
+            and additional actions. Other warning types are delivered normally.
+          default: []
+          selector:
+            select:
+              multiple: true
+              custom_value: true
+              options:
+                - label: Flood watch
+                  value: flood_watch
+                - label: Heatwave warning
+                  value: heatwave_warning
+                - label: Severe thunderstorm warning
+                  value: severe_thunderstorm_warning
         resend_on_recovery:
           name: Reconcile active warnings after restart or unavailable data
           description: >-
@@ -140,6 +186,10 @@ variables:
   destination: !input dashboard_path
   notify_new: !input notify_new
   notify_updated: !input notify_updated
+  suppress_unchanged_renewals: !input suppress_unchanged_renewals
+  notify_river_changes: !input notify_river_changes
+  notify_expiry_changes: !input notify_expiry_changes
+  notify_graphic_changes: !input notify_graphic_changes
   notify_resolved: !input notify_resolved
   replace_previous: !input replace_previous
   include_summary: !input include_summary
@@ -147,6 +197,7 @@ variables:
   include_image: !input include_image
   refresh_image: !input refresh_image
   warning_types: !input warning_types
+  excluded_warning_types: !input excluded_warning_types
   resend_on_recovery: !input resend_on_recovery
 
 actions:
@@ -199,6 +250,17 @@ actions:
     then:
       - stop: Select an available script created from the notification blueprint.
         error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ warning_types is not sequence or warning_types is string or warning_types is mapping
+             or warning_types | reject('string') | list | count > 0
+             or excluded_warning_types is not sequence or excluded_warning_types is string
+             or excluded_warning_types is mapping
+             or excluded_warning_types | reject('string') | list | count > 0 }}
+    then:
+      - stop: Warning type filters must contain a list of exact BOM type strings.
+        error: true
   - variables:
       recipients: "{{ services | unique | list }}"
       is_test: "{{ trigger is not defined or trigger.platform is not defined or trigger.platform is none }}"
@@ -249,6 +311,77 @@ actions:
                 and '/..' not in images[0].url
                 and images[0].get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] else 'no' -}}
         {%- endmacro -%}
+        {%- macro allowed(item) -%}
+          {{- 'yes' if (not warning_types or item.get('type') in warning_types)
+                and item.get('type') not in excluded_warning_types else 'no' -}}
+        {%- endmacro -%}
+        {%- macro text_changed(old, item, field) -%}
+          {%- set a = old.get(field) -%}
+          {%- set b = item.get(field) -%}
+          {{- 'yes' if a is string and b is string and a | trim and b | trim
+                and a.split() | join(' ') != b.split() | join(' ') else 'no' -}}
+        {%- endmacro -%}
+        {%- macro graphic_hash(image) -%}
+          {%- if image is mapping and image.get('url') is string
+                and image.url is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
+                and '/..' not in image.url
+                and image.get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] -%}
+            {%- set filename = image.url.rsplit('/', 1)[-1] -%}
+            {%- if filename is match('^[0-9a-f]{16}[.](png|jpg|jpeg|gif)$') -%}
+              {{- filename.split('.')[0] -}}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endmacro -%}
+        {%- macro material_changed(old, item) -%}
+          {%- set diff = namespace(found=false) -%}
+          {%- for field in ['type', 'title', 'short_title', 'state', 'warning_group_type', 'area_id',
+                'summary', 'weather_situation', 'details', 'safety_advice'] -%}
+            {%- if text_changed(old, item, field) == 'yes' -%}
+              {%- set diff.found = true -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if notify_expiry_changes and text_changed(old, item, 'expiry_time') == 'yes' -%}
+            {%- set diff.found = true -%}
+          {%- endif -%}
+          {%- if notify_river_changes and not diff.found -%}
+            {%- set previous = old.get('river_heights') -%}
+            {%- set current = item.get('river_heights') -%}
+            {%- if previous is sequence and previous is not string and previous is not mapping
+                  and current is sequence and current is not string and current is not mapping -%}
+              {%- for row in current if row is mapping and row.get('location') is string and row.location | trim -%}
+                {%- for prior in previous if prior is mapping and prior.get('location') == row.location -%}
+                  {%- if (row.get('height') is number and row.height is not boolean
+                        and prior.get('height') is number and prior.height is not boolean
+                        and row.height != prior.height)
+                        or text_changed(prior, row, 'unit') == 'yes'
+                        or text_changed(prior, row, 'tendency') == 'yes' -%}
+                    {%- set diff.found = true -%}
+                  {%- endif -%}
+                {%- endfor -%}
+              {%- endfor -%}
+            {%- endif -%}
+          {%- endif -%}
+          {%- if notify_graphic_changes and not diff.found -%}
+            {%- set previous = old.get('images') -%}
+            {%- set current = item.get('images') -%}
+            {%- if previous is sequence and previous is not string and previous is not mapping
+                  and current is sequence and current is not string and current is not mapping -%}
+              {%- for image in current if image is mapping and image.get('sequence') is integer and image.sequence > 0 -%}
+                {%- set digest = graphic_hash(image) -%}
+                {%- if digest -%}
+                  {%- for prior in previous if prior is mapping and prior.get('sequence') is integer
+                        and prior.sequence == image.sequence -%}
+                    {%- set old_digest = graphic_hash(prior) -%}
+                    {%- if old_digest and old_digest != digest -%}
+                      {%- set diff.found = true -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+          {%- endif -%}
+          {{- 'yes' if diff.found else 'no' -}}
+        {%- endmacro -%}
         {%- set before = trigger.from_state if trigger.id == 'warning_change' else none -%}
         {%- set after = trigger.to_state if trigger.id == 'warning_change' else states[source_entity] | default(none) -%}
         {%- set ns = namespace(events=[]) -%}
@@ -259,8 +392,8 @@ actions:
           {%- set prior_ids = prior | map(attribute='id') | list -%}
           {%- set current_ids = current | map(attribute='id') | list -%}
           {%- if prior_valid or resend_on_recovery -%}
-            {%- for item in current if not warning_types or item.get('type') in warning_types -%}
-              {%- if item.id not in prior_ids -%}
+            {%- for item in current if allowed(item) == 'yes' -%}
+              {%- if item.id not in prior_ids or allowed(prior | selectattr('id', 'eq', item.id) | first) == 'no' -%}
                 {%- if notify_new -%}
                   {%- set ns.events = ns.events + [{'event': 'new', 'warning': item}] -%}
                 {%- endif -%}
@@ -268,18 +401,26 @@ actions:
                 {%- set old = prior | selectattr('id', 'eq', item.id) | first -%}
                 {%- set issued = item.get('issue_time') -%}
                 {%- set old_issued = old.get('issue_time') -%}
-                {%- if issued is string and issued | trim and old_issued is string and old_issued | trim -%}
-                  {%- if issued != old_issued or (refresh_image and replace_previous and include_image
-                        and has_image(old) == 'no' and has_image(item) == 'yes') -%}
-                    {%- set ns.events = ns.events + [{'event': 'updated', 'warning': item}] -%}
-                  {%- endif -%}
+                {%- set revision = issued is string and issued | trim and old_issued is string
+                      and old_issued | trim and issued != old_issued -%}
+                {%- set first_image = refresh_image and replace_previous and include_image
+                      and has_image(old) == 'no' and has_image(item) == 'yes' -%}
+                {%- if (suppress_unchanged_renewals and material_changed(old, item) == 'yes')
+                      or (not suppress_unchanged_renewals and revision)
+                      or (first_image and (suppress_unchanged_renewals or
+                        (issued is string and issued | trim and old_issued is string and old_issued | trim))) -%}
+                  {%- set ns.events = ns.events + [{'event': 'updated', 'warning': item}] -%}
                 {%- endif -%}
               {%- endif -%}
             {%- endfor -%}
           {%- endif -%}
-          {%- for item in prior if item.id not in current_ids and (not warning_types or item.get('type') in warning_types) -%}
-            {%- if notify_resolved or replace_previous -%}
-              {%- set ns.events = ns.events + [{'event': 'resolved' if notify_resolved else 'clear', 'warning': item}] -%}
+          {%- for item in prior if allowed(item) == 'yes' -%}
+            {%- if item.id not in current_ids -%}
+              {%- if notify_resolved or replace_previous -%}
+                {%- set ns.events = ns.events + [{'event': 'resolved' if notify_resolved else 'clear', 'warning': item}] -%}
+              {%- endif -%}
+            {%- elif replace_previous and allowed(current | selectattr('id', 'eq', item.id) | first) == 'no' -%}
+              {%- set ns.events = ns.events + [{'event': 'clear', 'warning': item}] -%}
             {%- endif -%}
           {%- endfor -%}
         {%- endif -%}
