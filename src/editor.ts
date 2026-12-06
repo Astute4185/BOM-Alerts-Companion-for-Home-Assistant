@@ -1,6 +1,7 @@
 import {
   CARD_TYPE,
   DETAIL_OPTIONS,
+  GRAPHIC_OPTIONS,
   normalizeCardConfig,
   validNavigation,
   warningSensorOptions,
@@ -57,7 +58,7 @@ export class BomAlertsCardEditor extends HTMLElement {
     select.value = this.config.entity;
   }
 
-  private change(key: string, value: string | boolean): void {
+  private change(key: string, value: string | boolean | number): void {
     if (!this.config) return;
     this.config = normalizeCardConfig({ ...this.config, [key]: value });
     this.dispatchEvent(
@@ -108,8 +109,51 @@ export class BomAlertsCardEditor extends HTMLElement {
       label.prepend(checkbox);
       content.append(label);
     }
+    const graphics = document.createElement("fieldset");
+    const graphicsLegend = document.createElement("legend");
+    graphicsLegend.textContent = "Warning graphics";
+    graphics.append(graphicsLegend);
+    graphics.hidden = mode.value === "compact";
+    for (const [key, labelText] of GRAPHIC_OPTIONS) {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.id = key;
+      checkbox.checked = this.config[key];
+      checkbox.addEventListener("change", () => this.change(key, checkbox.checked));
+      const label = this.label(labelText, key);
+      label.className = "toggle";
+      label.prepend(checkbox);
+      graphics.append(label);
+    }
+    const imageMode = document.createElement("select");
+    imageMode.id = "image_presentation";
+    imageMode.append(
+      new Option("Automatic (primary in Summary, carousel in Detailed)", "auto"),
+      new Option("Primary image", "primary"),
+      new Option("Carousel", "carousel"),
+    );
+    imageMode.value = this.config.image_presentation;
+    imageMode.addEventListener("change", () => this.change("image_presentation", imageMode.value));
+    const interval = document.createElement("input");
+    interval.id = "slideshow_interval";
+    interval.type = "number";
+    interval.min = "2";
+    interval.max = "60";
+    interval.step = "1";
+    interval.required = true;
+    interval.value = String(this.config.slideshow_interval);
+    interval.addEventListener("change", () => {
+      if (interval.reportValidity()) this.change("slideshow_interval", interval.valueAsNumber);
+    });
+    graphics.append(
+      this.label("Image presentation", imageMode.id),
+      imageMode,
+      this.label("Slideshow interval (seconds)", interval.id),
+      interval,
+    );
     mode.addEventListener("change", () => {
       content.hidden = mode.value !== "detailed";
+      graphics.hidden = mode.value === "compact";
       this.change("mode", mode.value);
     });
     const title = document.createElement("input");
@@ -136,6 +180,7 @@ export class BomAlertsCardEditor extends HTMLElement {
       this.label("Presentation", "mode"),
       mode,
       content,
+      graphics,
       this.label("Card title", "title"),
       title,
       this.label("Dashboard or popup link", "navigation"),

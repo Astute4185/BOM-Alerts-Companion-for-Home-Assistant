@@ -7,7 +7,5 @@
     "moduleResolution": "Node",
     "outFile": ".build/card-modules.js"
   },
-  "include": [
-    "src/bom-alerts-card.ts"
-  ]
+  "include": ["src/bom-alerts-card.ts"]
 }
