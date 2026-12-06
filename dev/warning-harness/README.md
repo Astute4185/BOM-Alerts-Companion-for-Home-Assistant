@@ -11,7 +11,7 @@ This harness exercises the existing notification script and automation through t
 | `dashboard.yaml` | Raw configuration of a new dedicated dashboard |
 | `media/bom_alerts_dev/*.png` | Synthetic image files in HA's configured `local` media directory |
 
-The package creates `input_select.bom_alerts_dev_scenario` and `sensor.bom_alerts_dev_warnings`. The latter exposes the warning count and nested `warnings` list. An unavailable scenario uses the template sensor's availability field, not a fake zero count. The helper restores its selected option across a restart, enabling controlled restart tests. Issue and expiry timestamps are fixed synthetic fixture values (January 2026), not current forecast times; they deliberately stay stable between scenarios. The response timestamp records the harness update time. The warnings are conspicuously marked TEST and have no official warning links. The media files are generated synthetic fixtures, not BOM images.
+The package creates `input_select.bom_alerts_dev_scenario` and `sensor.bom_alerts_dev_warnings`. The latter exposes the warning count and nested `warnings` list. An unavailable scenario uses the template sensor's availability field, not a fake zero count. The helper restores its selected option across a restart, enabling controlled restart tests. Issue and expiry timestamps are fixed synthetic fixture values (January 2026), not current forecast times; they deliberately stay stable between scenarios. The response timestamp records the harness update time. The warnings are conspicuously marked TEST. v0.5 adds longer independently authored fictional text and placeholder `https://example.invalid/` warning and reference links (reserved non-resolving destinations, not official BOM links). The notification script may show an Official warning action for these placeholders; do not expect it to open a live page. The media files are generated synthetic fixtures, not BOM images.
 
 ## 1. Install the package
 
@@ -33,6 +33,12 @@ In Developer tools > States, confirm that both expected entity IDs exist and the
 Find the configured `local` media directory. With the default mapping, copy `media/bom_alerts_dev/` into `/media/` (the resulting directory is `/media/bom_alerts_dev/`, not `/config/www/`). In a container, copy to the host directory mounted at the configured media path. Check that HA can read the files. The expected URLs are `/media/local/bom_alerts_dev/frame1.png`, `frame2.png`, `frame3.png`, and the two SHA-256-prefix PNG files supplied for the new graphic change scenarios. Copy the two new files alongside the original assets when upgrading.
 
 If your installation uses a custom media identifier instead of `local`, either use the existing mapping and adjust the media URLs in the package to match it (search ` /media/local/` or `/media/local/`), or configure a separate supported `local` mapping using your normal HA configuration process. Do not overwrite existing media mappings or directories. Use the Media browser to confirm that the images display. Do not use the image scenarios before this step succeeds. Text-only scenarios can be used without the assets.
+
+## v0.5 card testing upgrade
+
+Replace only the existing `bom_alerts_dev.yaml` package, validate configuration and restart Home Assistant. Disable the DEV notification automation before selecting scenarios. The helper name, sensor identity, dropdown options, and image fixtures are unchanged. The package now includes paragraph-length flood, heatwave and thunderstorm content; the partial enrichment snapshot remains sparse. The heatwave image variants share identical text, so they still exercise image-only changes. The fixed historical dates remain intentional.
+
+Install the v0.5 card using [dashboard-card.md](../../docs/dashboard-card.md), add a Detailed card with the development sensor, and reuse the existing scenario selector. For a fresh baseline select Clear warnings, then New flood warning. Test collapse/expand, independent warnings, content switches, missing fields and unavailable recovery. No new automation or media installation is needed for text-only card testing.
 
 ## 3. Set up the development dashboard
 

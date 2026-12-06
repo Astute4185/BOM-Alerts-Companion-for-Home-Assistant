@@ -1,7 +1,15 @@
 import { classifyWarningState, type WarningState } from "./warning-state.js";
 
 export const CARD_TYPE = "bom-alerts-card";
-export type CardMode = "compact" | "summary";
+export type CardMode = "compact" | "summary" | "detailed";
+
+/** Detailed-mode controls. Existing compact and summary modes are unchanged. */
+export const DETAIL_OPTIONS = [
+  ["show_summary", "Show summary"],
+  ["show_details", "Show warning details"],
+  ["show_safety_advice", "Show safety advice"],
+  ["show_timestamps", "Show timing and validity"],
+] as const;
 
 export interface CardConfig {
   type: string;
@@ -9,6 +17,10 @@ export interface CardConfig {
   mode: CardMode;
   title: string;
   navigation_path: string;
+  show_summary: boolean;
+  show_details: boolean;
+  show_safety_advice: boolean;
+  show_timestamps: boolean;
   [key: string]: unknown;
 }
 
@@ -22,11 +34,26 @@ export interface CardHass {
   states: Record<string, HassState | undefined>;
 }
 
+export interface CardLink {
+  title: string;
+  url: string;
+}
+
 export interface CardWarning {
   id: string;
   title: string;
   summary: string;
   issueTime: string;
+  bulletinSummary: string;
+  weatherSituation: string;
+  details: string;
+  safetyAdvice: string;
+  expiryTime: string;
+  nextIssue: string;
+  validityPeriod: string;
+  warningNumber: number | undefined;
+  warningUrl: string;
+  referenceLinks: CardLink[];
 }
 
 export interface CardView {
@@ -53,11 +80,16 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
   if (entity && !/^sensor\.[a-z0-9_]+$/.test(entity)) {
     throw new Error("Select a sensor entity.");
   }
-  if (mode !== "compact" && mode !== "summary") {
-    throw new Error("Select compact or summary mode.");
+  if (mode !== "compact" && mode !== "summary" && mode !== "detailed") {
+    throw new Error("Select compact, summary or detailed mode.");
   }
   if (!validNavigation(navigationPath)) {
     throw new Error("Enter a local dashboard path or popup fragment.");
+  }
+  for (const [key] of DETAIL_OPTIONS) {
+    if (input[key] !== undefined && typeof input[key] !== "boolean") {
+      throw new Error(`${key} must be true or false.`);
+    }
   }
   return {
     ...input,
@@ -66,7 +98,40 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
     mode,
     title: text(input.title) || "BOM Warnings",
     navigation_path: navigationPath,
+    show_summary: input.show_summary !== false,
+    show_details: input.show_details !== false,
+    show_safety_advice: input.show_safety_advice !== false,
+    show_timestamps: input.show_timestamps !== false,
   };
+}
+
+/** Untrusted bulletin links must be absolute HTTPS URLs without credentials. */
+export function safeWarningUrl(value: unknown): string {
+  const url = text(value);
+  if (!/^https:\/\/[^/?#]/i.test(url) || /[\s\\]/.test(url)) return "";
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password && parsed.hostname
+      ? parsed.href
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function referenceLinks(value: unknown): CardLink[] {
+  if (!Array.isArray(value)) return [];
+  const links: CardLink[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const title = text(item.title);
+    const url = safeWarningUrl(item.url);
+    if (!title || !url || seen.has(url)) continue;
+    seen.add(url);
+    links.push({ title, url });
+  }
+  return links;
 }
 
 /** Keep selected entities available for editing even if currently unavailable. */
@@ -102,6 +167,19 @@ export function cardView(entity?: HassState): CardView {
       title,
       summary: text(warning.summary) || text(warning.weather_situation) || text(warning.details),
       issueTime: text(warning.issue_time),
+      bulletinSummary: text(warning.summary),
+      weatherSituation: text(warning.weather_situation),
+      details: text(warning.details),
+      safetyAdvice: text(warning.safety_advice),
+      expiryTime: text(warning.expiry_time),
+      nextIssue: text(warning.next_issue),
+      validityPeriod: text(warning.validity_period),
+      warningNumber:
+        typeof warning.warning_number === "number" && Number.isSafeInteger(warning.warning_number)
+          ? warning.warning_number
+          : undefined,
+      warningUrl: safeWarningUrl(warning.warning_url),
+      referenceLinks: referenceLinks(warning.reference_links),
     });
   }
   return { status, warnings };

@@ -108,6 +108,134 @@
         show(await fixture("multiple-warnings"));
         card.style.width = "180px";
         check(root.querySelector("ha-card").scrollWidth <= 181, "narrow card width");
+        // Detailed-mode acceptance with the existing shared flood fixture.
+        card.setConfig({ ...config, mode: "detailed" });
+        const full = await fixture("flood-warning");
+        const warning = full.attributes.warnings[0];
+        warning.details += "\n\n" + "LongUnbrokenExerciseText".repeat(20);
+        show(full);
+        const row = () => root.querySelector("article");
+        const headings = () => Array.from(row().querySelectorAll("h4"), (h) => h.textContent);
+        check(
+          headings().includes("Summary") && headings().includes("Weather situation"),
+          "independent summary and weather situation",
+        );
+        check(row().querySelector("details").open, "warning details expanded by default");
+        check(
+          row().querySelector("details p").textContent === warning.details,
+          "multiline details preserved",
+        );
+        check(
+          row().querySelector(".safety p").textContent === warning.safety_advice,
+          "independent safety advice",
+        );
+        check(
+          ["Issued:", "Expires:", "Validity:", "Next update:", "Warning number: 7"].every((label) =>
+            row().querySelector(".metadata").textContent.includes(label),
+          ),
+          "available metadata",
+        );
+        const references = row().querySelectorAll(".references a");
+        check(
+          references.length === 2 &&
+            references[0].href === warning.warning_url &&
+            references[1].href === warning.reference_links[0].url &&
+            Array.from(references).every(
+              (link) => link.target === "_blank" && link.rel.includes("noopener"),
+            ),
+          "safe reference links",
+        );
+        row().querySelector("details summary").click();
+        check(!row().querySelector("details").open, "details can collapse");
+        const changedWarning = structuredClone(full);
+        changedWarning.attributes.warnings[0].safety_advice = "TEST — revised advice";
+        show(changedWarning);
+        check(
+          !row().querySelector("details").open &&
+            row().querySelector(".safety p").textContent === "TEST — revised advice",
+          "collapse retained and advice updated on same-ID update",
+        );
+        row().querySelector("details summary").click();
+        check(row().querySelector("details").open, "details reopen");
+        check(root.querySelector("ha-card").scrollWidth <= 181, "detailed narrow width");
+        const second = structuredClone(full.attributes.warnings[0]);
+        second.id = "TEST_OTHER";
+        second.title = "TEST — second warning";
+        show({ ...full, state: "2", attributes: { warnings: [warning, second] } });
+        check(root.querySelectorAll("article details").length === 2, "independent details");
+        row().querySelector("details summary").click();
+        check(root.querySelectorAll("article details")[1].open, "independent expansion");
+        card.setConfig({
+          ...config,
+          mode: "detailed",
+          show_summary: false,
+          show_details: false,
+          show_safety_advice: false,
+          show_timestamps: false,
+        });
+        check(
+          !headings().includes("Summary") &&
+            headings().includes("Weather situation") &&
+            !row().querySelector("details, .safety") &&
+            !row().textContent.includes("Issued:") &&
+            row().textContent.includes("Warning number: 7"),
+          "detailed content controls",
+        );
+        card.setConfig({ ...config, mode: "summary", show_summary: false });
+        check(
+          row().querySelector("p").textContent === warning.summary &&
+            !row().querySelector(".safety"),
+          "summary mode unaffected by detailed controls",
+        );
+        card.setConfig({ ...config, mode: "detailed" });
+        show(await fixture("enrichment-unavailable"));
+        check(
+          row() && !row().querySelector("section, details") && root.querySelector(".count"),
+          "missing enrichment hides sections",
+        );
+        const malformed = structuredClone(full);
+        Object.assign(malformed.attributes.warnings[0], {
+          safety_advice: "<img src=x onerror=alert(1)>",
+          warning_url: "javascript:alert(1)",
+          reference_links: [{ title: "Bad", url: "data:text/html,bad" }],
+          expiry_time: "invalid timestamp",
+        });
+        show(malformed);
+        check(
+          row().querySelector(".safety p").textContent.includes("<img") &&
+            !row().querySelector("img, .references") &&
+            !row().textContent.includes("Expires:"),
+          "unsafe content and invalid optional metadata",
+        );
+        show(await fixture("unavailable"));
+        check(!root.querySelector("article, .count"), "detailed unavailable state");
+        show(await fixture("no-warnings"));
+        check(
+          !root.querySelector("article") && root.querySelector(".count").textContent === "0",
+          "detailed clear state",
+        );
+        mode.value = "detailed";
+        mode.dispatchEvent(new Event("change"));
+        check(
+          changed.mode === "detailed" && !editor.shadowRoot.querySelector("fieldset").hidden,
+          "detailed editor options",
+        );
+        const safety = editor.shadowRoot.querySelector("#show_safety_advice");
+        check(safety.checked, "editor safety defaults on");
+        safety.click();
+        check(changed.show_safety_advice === false, "editor checkbox event");
+        editor.setConfig(changed);
+        check(
+          !editor.shadowRoot.querySelector("#show_safety_advice").checked,
+          "editor saved options restored",
+        );
+        const updatedMode = editor.shadowRoot.querySelector("#mode");
+        updatedMode.value = "compact";
+        updatedMode.dispatchEvent(new Event("change"));
+        check(
+          editor.shadowRoot.querySelector("fieldset").hidden,
+          "detailed controls hidden in compact editor",
+        );
         result.textContent = `PASS: ${passed} browser checks`;
         result.dataset.status = "passed";
       } catch (error) {

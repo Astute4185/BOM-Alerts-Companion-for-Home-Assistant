@@ -44,13 +44,35 @@ template:
                 issue_time: '2026-01-01T00:00:00Z'
                 expiry_time: '2026-01-02T00:00:00Z'
                 phase: new
-                summary: Synthetic flood summary.
-                weather_situation: Synthetic weather situation.
-                details: Synthetic details.
-                safety_advice: Synthetic safety advice.
-                next_issue: Later today.
+                summary: >-
+                  TEST — Exercise only. Repeated rain over the fictional Cedar Flats
+                  catchment could lead to local flooding during the simulated overnight period.
+                  Low crossings near Example Gauge A may become impassable.
+                  This is not a weather forecast.
+                weather_situation: &flood_weather |-
+                  In this fictional exercise, a slow-moving rain band passes over an already wet catchment.
+
+                  Runoff from upstream slopes is expected to reach the low-lying valley later in the simulated period.
+                details: &flood_details |-
+                  Cedar Flats (fictional): water may spread across pasture beside the exercise river. The simulated gauge is rising; the height is not a real observation.
+
+                  Example Gauge B: local runoff may affect unsealed access roads. Conditions in this exercise vary across the catchment.
+
+                  The fixture is designed to test long paragraphs, wrapping and independent warning updates.
+                safety_advice: &flood_safety |-
+                  TEST — Sample safety text only; not a live instruction.
+                  • Never enter floodwater.
+                  • Follow actual road closures and official emergency advice for real conditions.
+                  • Review your household emergency plan.
+                next_issue: Next simulated bulletin at 12:00 pm AEST.
                 warning_number: 6
-                validity_period: Example validity period.
+                validity_period: Exercise window — 1 to 2 January 2026 (fixed historical fixture).
+                warning_url: https://example.invalid/warnings/flood
+                reference_links: &flood_links
+                  - title: TEST — Fictional catchment information
+                    url: https://example.invalid/catchment
+                  - title: TEST — Sample flood preparedness information
+                    url: https://example.invalid/flood-preparedness
                 river_heights:
                   - location: Example Gauge A
                     height: 4.85
@@ -73,13 +95,19 @@ template:
                 issue_time: '2026-01-01T01:00:00Z'
                 expiry_time: '2026-01-02T00:00:00Z'
                 phase: renewal
-                summary: TEST — Revised synthetic flood summary.
-                weather_situation: Synthetic weather situation.
-                details: Synthetic details.
-                safety_advice: Synthetic safety advice.
-                next_issue: Later today.
+                summary: >-
+                  TEST — Exercise revision. The simulated river level at Example Gauge A
+                  has risen since the previous snapshot. Low crossings in the fictional
+                  Cedar Flats catchment may remain closed into the following morning.
+                  This is not a weather forecast.
+                weather_situation: *flood_weather
+                details: *flood_details
+                safety_advice: *flood_safety
+                next_issue: Next simulated bulletin at 12:00 pm AEST.
                 warning_number: 7
-                validity_period: Example validity period.
+                validity_period: Exercise window — 1 to 2 January 2026 (fixed historical fixture).
+                warning_url: https://example.invalid/warnings/flood
+                reference_links: *flood_links
                 river_heights:
                   - location: Example Gauge A
                     height: 5.15
@@ -92,20 +120,7 @@ template:
               - *id002
             Add heatwave warning:
               - *id002
-              - id: TEST_HEAT_003
-                type: heatwave_warning
-                title: TEST — Synthetic heatwave warning (not a real warning)
-                short_title: TEST — Heatwave Warning
-                state: QLD
-                warning_group_type: major
-                issue_time: '2026-01-01T00:00:00Z'
-                expiry_time: '2026-01-02T00:00:00Z'
-                phase: new
-                summary: Synthetic heatwave summary.
-                enrichment_status: complete
-            Heatwave with graphics:
-              - *id002
-              - &id006
+              - &heatwave_text
                 id: TEST_HEAT_003
                 type: heatwave_warning
                 title: TEST — Synthetic heatwave warning (not a real warning)
@@ -115,8 +130,35 @@ template:
                 issue_time: '2026-01-01T00:00:00Z'
                 expiry_time: '2026-01-02T00:00:00Z'
                 phase: new
-                summary: Synthetic heatwave summary.
+                summary: >-
+                  TEST — Exercise only. Several simulated hot days and warm nights
+                  affect the fictional Inland Plains district. Heat stress may increase
+                  during the exercise period, especially where overnight cooling is limited.
+                  This is not a weather forecast.
+                weather_situation: |-
+                  A persistent ridge in the fictional scenario maintains dry, hot conditions inland.
+
+                  Overnight temperatures remain elevated in the example towns before a simulated change arrives.
+                details: |-
+                  Inland Plains (fictional): exercise temperatures peak in the afternoon. The scenario includes outdoor work and limited shade at transport stops.
+
+                  Example Township: warm nights in the fixture demonstrate a prolonged period without relief.
+                safety_advice: |-
+                  TEST — Sample safety text only; not a live instruction.
+                  • Keep cool and drink water during hot weather.
+                  • Check on people who may need support.
+                  • Follow actual health advice for real conditions.
+                validity_period: Exercise window — 1 to 2 January 2026.
+                next_issue: Next simulated bulletin at 4:00 pm AEST.
+                warning_url: https://example.invalid/warnings/heatwave
+                reference_links:
+                  - title: TEST — Sample heat preparedness information
+                    url: https://example.invalid/heat-preparedness
                 enrichment_status: complete
+            Heatwave with graphics:
+              - *id002
+              - &id006
+                <<: *heatwave_text
                 images:
                   - &id003
                     sequence: 1
@@ -141,48 +183,18 @@ template:
                     caption: Fixture frame 3
             Single heatwave graphic:
               - *id002
-              - id: TEST_HEAT_003
-                type: heatwave_warning
-                title: TEST — Synthetic heatwave warning (not a real warning)
-                short_title: TEST — Heatwave Warning
-                state: QLD
-                warning_group_type: major
-                issue_time: '2026-01-01T00:00:00Z'
-                expiry_time: '2026-01-02T00:00:00Z'
-                phase: new
-                summary: Synthetic heatwave summary.
-                enrichment_status: complete
+              - <<: *heatwave_text
                 images:
                   - *id003
             First graphic missing:
               - *id002
-              - id: TEST_HEAT_003
-                type: heatwave_warning
-                title: TEST — Synthetic heatwave warning (not a real warning)
-                short_title: TEST — Heatwave Warning
-                state: QLD
-                warning_group_type: major
-                issue_time: '2026-01-01T00:00:00Z'
-                expiry_time: '2026-01-02T00:00:00Z'
-                phase: new
-                summary: Synthetic heatwave summary.
-                enrichment_status: complete
+              - <<: *heatwave_text
                 images:
                   - *id004
                   - *id005
             Middle graphic missing:
               - *id002
-              - id: TEST_HEAT_003
-                type: heatwave_warning
-                title: TEST — Synthetic heatwave warning (not a real warning)
-                short_title: TEST — Heatwave Warning
-                state: QLD
-                warning_group_type: major
-                issue_time: '2026-01-01T00:00:00Z'
-                expiry_time: '2026-01-02T00:00:00Z'
-                phase: new
-                summary: Synthetic heatwave summary.
-                enrichment_status: complete
+              - <<: *heatwave_text
                 images:
                   - *id003
                   - *id005
@@ -198,7 +210,22 @@ template:
                 issue_time: '2026-01-01T00:00:00Z'
                 expiry_time: '2026-01-02T00:00:00Z'
                 phase: new
-                summary: Synthetic thunderstorm summary.
+                summary: >-
+                  TEST — Exercise only. A simulated thunderstorm line approaches the fictional
+                  Example Ridge district. The scenario includes short bursts of heavy rain and
+                  strong gusts near the exercise track. This is not a weather forecast.
+                weather_situation: >-
+                  An imaginary trough moves through the exercise area during the afternoon.
+                  Individual storm cells develop along its eastern edge.
+                details: |-
+                  Example Ridge (fictional): the simulated storm moves toward the valley. Local effects vary with the exercise track.
+
+                  The fixture intentionally omits validity period, warning number and reference links to exercise optional content.
+                safety_advice: |-
+                  TEST — Sample safety text only; not a live instruction.
+                  • Seek shelter during actual thunderstorms.
+                  • Follow current official emergency advice for real conditions.
+                next_issue: Next simulated bulletin at 2:00 pm AEST.
             Partial enrichment:
               - id: TEST_FLOOD_001
                 type: flood_watch
@@ -226,7 +253,10 @@ template:
                 warning_number: 8
                 phase: 'renewal'
                 next_issue: 'Tomorrow.'
-                safety_advice: 'TEST — Changed synthetic safety advice.'
+                safety_advice: |-
+                  TEST — Revised sample safety text only; not a live instruction.
+                  • Avoid flooded crossings and follow actual road closures.
+                  • Check alternate routes before travel.
             Heatwave hashed graphic:
               - *id002
               - <<: *id006

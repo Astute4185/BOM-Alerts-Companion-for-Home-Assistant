@@ -4,6 +4,7 @@ import hashlib
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -48,8 +49,29 @@ class DevHarnessTests(unittest.TestCase):
                     self.assertIn("TEST", w["short_title"])
                     self.assertNotIn("image_url", w)
                     self.assertNotIn("image_urls", w)
-                    self.assertNotIn("warning_url", w)
+                    urls = [link["url"] for link in w.get("reference_links", [])]
+                    if "warning_url" in w:
+                        urls.append(w["warning_url"])
+                    for url in urls:
+                        self.assertEqual(urlsplit(url).scheme, "https")
+                        self.assertEqual(urlsplit(url).netloc, "example.invalid")
         self.assertEqual(snapshot("unknown")["state"], "unavailable")
+
+    def test_realistic_text_and_independent_image_variants(self):
+        for scenario in ("New flood warning", "Update flood warning", "Add heatwave warning", "Severe thunderstorm"):
+            for warning in snapshot(scenario)["attributes"]["warnings"]:
+                self.assertGreater(len(warning["summary"]), 100)
+                self.assertIn("\n\n", warning["details"])
+                self.assertIn("\n", warning["safety_advice"])
+        base = snapshot("Add heatwave warning")["attributes"]["warnings"][-1]
+        for scenario in ("Heatwave with graphics", "Single heatwave graphic", "First graphic missing",
+                         "Middle graphic missing", "Heatwave hashed graphic", "Heatwave changed graphic"):
+            warning = dict(snapshot(scenario)["attributes"]["warnings"][-1])
+            warning.pop("images")
+            self.assertEqual(warning, base)
+        partial = snapshot("Partial enrichment")["attributes"]["warnings"][0]
+        for field in ("summary", "details", "safety_advice", "warning_url", "reference_links"):
+            self.assertNotIn(field, partial)
 
     def test_dashboard_controls_only_target_test_helper(self):
         dashboard = yaml.safe_load((DEV / "dashboard.yaml").read_text(encoding="utf-8"))
