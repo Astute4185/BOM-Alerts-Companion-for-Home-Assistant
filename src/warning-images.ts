@@ -60,11 +60,32 @@ export async function loadWarningImage(
   if (!url || signal.aborted) throw new Error("Media resolution failed");
   const response = await fetch(url, { signal, redirect: "error", cache: "no-store" });
   if (!response.ok || Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES) {
+    await response.body?.cancel();
     throw new Error("Media request failed");
   }
-  const blob = await response.blob();
-  if (blob.type !== image.content_type || !blob.size || blob.size > MAX_IMAGE_BYTES) {
+  const mime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (mime !== image.content_type || !response.body) {
+    await response.body?.cancel();
     throw new Error("Invalid image response");
   }
-  return blob;
+  const reader = response.body.getReader();
+  const chunks: BlobPart[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      if (signal.aborted) throw new Error("Media request cancelled");
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_IMAGE_BYTES) throw new Error("Image exceeds size limit");
+      chunks.push(value);
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  if (!size || signal.aborted) throw new Error("Invalid image response");
+  return new Blob(chunks, { type: mime });
 }

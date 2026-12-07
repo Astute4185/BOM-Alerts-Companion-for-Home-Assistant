@@ -2,7 +2,7 @@
 
 [Back to project overview](../README.md)
 
-The BOM Alerts Companion notification system consists of two native Home Assistant blueprints. The automation detects changes to the warning sensor and calls the reusable script to format and deliver notifications. Install both; the development harness and future dashboard card are not required.
+The BOM Alerts Companion notification system consists of two native Home Assistant blueprints. The automation detects changes to the warning sensor and calls the reusable script to format and deliver notifications. Install both; the development harness and dashboard card are not required.
 
 ## Features
 
@@ -24,13 +24,17 @@ The BOM Alerts Companion notification system consists of two native Home Assista
 - At least one Home Assistant person linked to a user account.
 - Home Assistant 2025.1 or later is the provisional blueprint compatibility baseline; the full supported version range is still being validated.
 
-Basic warning notifications are designed to work without the planned upstream enrichment. Extended text and images depend on the fields available in the installed BOM integration. No HACS installation of this companion is currently required or available.
+Basic warning notifications are designed to work without the planned upstream enrichment. Extended text and images depend on the fields available in the installed BOM integration. The HACS dashboard card is optional; HACS does not install these blueprints.
 
 ## Installation
 
 Normal notification setup is performed through the Home Assistant GUI. You do not need to create helpers or edit YAML for normal use.
 
 ### 1. Import the notification script blueprint
+
+[![Open blueprint import in Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FAstute4185%2FBOM-Alerts-Companion-for-Home-Assistant%2Fblob%2Fmain%2Fblueprints%2Fscript%2Fbom-warning-notification.yaml)
+
+The button imports the current main-branch blueprint. For a reproducible installation, use the file URL from a published release tag instead.
 
 Open [`blueprints/script/bom-warning-notification.yaml`](script/bom-warning-notification.yaml) in this repository and copy its GitHub file URL from the branch or release you want to install.
 
@@ -45,6 +49,10 @@ In Home Assistant:
 The script is reusable across multiple notification automations. The existing blueprint names use **BOM Alerts Extended**; the repository/project is named **BOM Alerts Companion for Home Assistant**.
 
 ### 2. Import the notification automation blueprint
+
+[![Open blueprint import in Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FAstute4185%2FBOM-Alerts-Companion-for-Home-Assistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fbom-warning-notifications.yaml)
+
+Use the same release tag as the script when pinning versions.
 
 Open [`blueprints/automation/bom-warning-notifications.yaml`](automation/bom-warning-notifications.yaml), copy its GitHub file URL and import it using the same process.
 

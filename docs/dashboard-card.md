@@ -1,6 +1,8 @@
-# v0.8 — BOM Alerts Card
+# BOM Alerts Card
 
 The card supports badge, compact, summary and detailed presentation, with optional warning graphics and a graphical editor. It consumes the existing warning sensor. Graphics are fetched only from authenticated Home Assistant local media; no new integration, helpers or notification automation changes are required. It works with the original warning sensor and the synthetic development sensor. All examples and test data are synthetic.
+
+For normal installation, use the [HACS installation and upgrade guide](installation.md). The following build and manual deployment steps are for development only.
 
 ## Build and validate
 

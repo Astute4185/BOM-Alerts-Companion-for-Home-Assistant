@@ -1,6 +1,6 @@
 # HACS packaging and release workflow
 
-This development milestone packages the dashboard card as a HACS Dashboard repository.
+This project packages the dashboard card as a HACS Dashboard repository.
 It does not install the upstream Bureau of Meteorology integration or the notification
 blueprints through HACS. The two blueprints remain separate Home Assistant imports.
 
@@ -12,11 +12,8 @@ blueprints through HACS. The two blueprints remain separate Home Assistant impor
 - The release also contains the two unchanged blueprint YAML files as optional downloads.
   The tagged repository files can still be imported through the native blueprint GUI.
 - The Git tag (`vMAJOR.MINOR.PATCH`) is the distribution version. The private npm package
-  version is not used for HACS updates; the card build ID identifies compiled content.
-- A `v0.x.y` tag creates a normal, installable GitHub Release, with a development-release
-  notice. This intentionally exercises the normal HACS install/update route without
-  requiring prerelease settings. It is not a production-readiness claim. Do not publish
-  `v1.0.0` until the remaining release gates have passed.
+  version is not used for HACS updates; the card build ID identifies compiled content. Keep the npm package version aligned when preparing a new tag, but no versioned JavaScript filename is needed.
+- `v1.0.0` is the intended first public version. Complete the [release assurance checklist](release-assurance.md) before claiming production readiness. Use a new version for changed source; never move an existing published tag or overwrite different published assets.
 
 ## Prepare the repository
 
@@ -36,36 +33,29 @@ blueprints through HACS. The two blueprints remain separate Home Assistant impor
    python -B -m unittest discover -s tests/blueprints -v
    ```
 
-## Publish the first test release
+## Publish or repair a release
 
-From the repository root, after merging:
+**If `v1.0.0` already exists with only source archives:** after merging the packaging and assurance changes, open GitHub → **Actions → Publish release → Run workflow**, select the `main` branch and enter `v1.0.0` in the tag field. The workflow checks out that existing tag, builds and tests its source, and attaches missing assets to the existing release. It will not replace an existing asset with different bytes. A draft release is published only after all required assets are present. The tag must already exist, refer to a commit merged into `main` and contain the HACS packaging files. Older tags that predate the browser runner use the original quality gates; their runtime assurance remains outstanding.
+
+**For a new release only:** after merging the desired source and passing all release gates, create and push an unused version tag. Example for a repository without a v1.0.0 tag:
 
 ```bash
 git switch main
 git pull --ff-only
 git status --short
-git tag -a v0.9.1 -m "HACS installation test release"
-git push origin v0.9.1
+git tag -a v1.0.0 -m "Initial public HACS release"
+git push origin v1.0.0
 ```
 
-Use an unused version tag, and do not tag a dirty worktree. The tag must refer to a commit
-already merged into `main`. The **Publish release** workflow first runs the Node quality
-gates (including compilation and bundle registration) and Python blueprint tests. Only
-if these succeed does a separate publishing job attach the three tested assets and create
-the release. Ordinary branch pushes and PRs cannot publish a release. The tag is not itself
-proof that a release exists.
+Confirm the working tree is clean before tagging. Do not create a GitHub release manually; the workflow creates it. Tag pushes run the same pipeline as the manual repair action. For new tagged source containing the browser test runner, browser regressions also run before publication. Ordinary branch pushes and pull requests do not publish a release.
 
-In GitHub, inspect Actions → Publish release, then Releases → v0.9.1. Confirm the release
-has these three named assets (in addition to GitHub's automatic source archives):
+Open GitHub → **Actions → Publish release** and confirm both jobs succeed. Under **Releases**, the selected version must contain these three assets in addition to GitHub's automatic source archives:
 
 - `bom-alerts-card.js`
 - `bom-warning-notification.yaml`
 - `bom-warning-notifications.yaml`
 
-If a build fails, inspect the workflow logs. Fix defects in a new PR and publish a new
-version; do not move an already published tag or replace a released asset. If only the
-publishing job fails, check whether a release or draft was created and inspect its assets
-before rerunning the failed job. Never publish an incomplete draft.
+If the build fails, inspect the failed step. If a published asset differs from the tagged build, the action fails without replacing it; publish changed source under a new tag. Do not retag or delete an existing release to force a match. Repairing an older tag does not include later main-branch changes. Immutable releases cannot be modified; use a new version if GitHub prevents repairs.
 
 ## Validate and install through HACS
 
@@ -99,13 +89,7 @@ rollback require a second published version and are part of release assurance.
 
 ## Remaining gates
 
-The release workflow is not a substitute for native Home Assistant testing. Establish a
-supported Home Assistant minimum version from runtime evidence before the production
-release; do not guess it in `hacs.json`. Complete security, accessibility, performance,
-production sensor and notification checks in v0.9.2. Finish the public README, synthetic
-screenshots, blueprint import links and upgrade documentation in v0.9.3. Submit to the
-HACS default catalogue only after custom-repository installation works, all HACS checks
-pass without ignores and a full release has been published after validation.
+The [release assurance checklist](release-assurance.md) records pending native Home Assistant acceptance, version compatibility, HACS installation, and catalogue submission requirements. See the [user installation guide](installation.md) for the supported distribution process.
 
 References: [HACS Dashboard publishing](https://www.hacs.xyz/docs/publish/plugin/),
 [manifest fields](https://www.hacs.xyz/docs/publish/start/),
