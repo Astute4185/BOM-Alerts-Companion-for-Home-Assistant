@@ -29,7 +29,7 @@ The build emits one self-contained ES module, `dist/bom-alerts-card.js`, using t
 2. Extract the artifact ZIP if needed; copy **only** `bom-alerts-card.js` to `/config/www/community/bom-alerts-card/`. For Container, use the host-mounted configuration directory. Keep a backup of the previous runtime outside the served directory.
 3. If `www` is newly created, restart Home Assistant. Enable Advanced Mode in your user profile if the Resources menu is unavailable.
 4. Edit the existing dashboard resource to `/local/community/bom-alerts-card/bom-alerts-card.js?v=<commit-or-build-id>` as a JavaScript Module; replace the placeholder with the actual commit or build ID. Do not add a second resource. Hard-refresh the browser and check the console for the matching build ID. No sibling module cache invalidation is necessary. To roll back, restore the previous runtime (all four files if rolling back to the original v0.5 multi-module build), update the URL to a new cache key, and refresh.
-5. Edit your dashboard and add a card. Search for **BOM Alerts Card** under the custom cards. The visual editor groups data source, presentation and title first, then appearance and visibility, interaction, detailed content and graphics. Detailed mode exposes five additional content controls; Summary and Detailed expose warning graphics controls. Select the desired sensor; no card YAML is needed.
+5. Edit your dashboard and add a card. Search for **BOM Alerts Card** under the custom cards. The visual editor groups data source, presentation and title first, then appearance and visibility, interaction, detailed content and graphics. Summary and Detailed expose independent warning date and graphics controls; Detailed also exposes content controls. Select the desired sensor; no card YAML is needed.
 
 For the development harness select `sensor.bom_alerts_dev_warnings`. For your live dashboard select the appropriate existing BOM sensor, for example `sensor.upper_coomera_warnings_warnings`. Keep the production notification automation separate from the DEV automation. The card is read-only and requires neither automation to be enabled.
 
@@ -38,7 +38,7 @@ For the development harness select `sensor.bom_alerts_dev_warnings`. For your li
 | GUI setting | Default | Behaviour |
 |---|---|---|
 | Warning sensor | Select explicitly if more than one candidate | Sensors with a warnings array or a warning-related ID; the selected entity stays selectable if unavailable. |
-| Presentation | Compact | Badge displays an icon and count (or status text); Compact displays full warning titles and count; Summary also displays the first available summary, weather situation or details and valid issue times. Detailed shows independent bulletin fields, available metadata, safety advice, expandable details and safe links. |
+| Presentation | Compact | Badge displays an icon and count (or status text); Compact displays full warning titles and count; Summary also displays the first available summary, weather situation or details and optional issue/expiry dates. Detailed shows independent bulletin fields, available metadata, safety advice, expandable details and safe links. |
 | Show warning count | On | Hide the numeric count; active Badge mode then displays Active warnings. |
 | Hide when no warnings are active | Off | Hide only a validated clear state; unavailable data and editor previews remain visible. |
 | Show warning type icons | On | Type-specific header/row icons when recognised; unknown or mixed types use the generic alert icon. |
@@ -48,7 +48,10 @@ For the development harness select `sensor.bom_alerts_dev_warnings`. For your li
 | Show summary | On | Detailed only: display the original summary, without borrowing other sections. |
 | Show warning details | On | Detailed only: show the expandable warning details. |
 | Show safety advice | On | Detailed only: display a separate highlighted safety panel. |
-| Show timing and validity | On | Detailed only: show issued, expiry, validity and next update when available. Warning number is independent. |
+| Show issue date and time | On | Summary and Detailed: display the valid issue timestamp independently. |
+| Show expiry date and time | Off in Summary; on in Detailed | Display the valid expiry timestamp independently. |
+| Show validity and next update | On | Detailed only: display validity and next update when available. Warning number is independent. |
+| Make safety advice collapsible (initially collapsed) | Off | Detailed only: retain the highlighted safety panel and use an initially collapsed disclosure. |
 | Show river-height observations | On | Detailed only: display available structured gauge observations. |
 | Show warning graphics | On | Summary and Detailed only; Compact never requests images. |
 | Image presentation | Automatic | Primary image in Summary, carousel in Detailed; override either with Primary or Carousel. |
@@ -82,11 +85,14 @@ title: Development Warning Details
 show_summary: true
 show_details: true
 show_safety_advice: true
-show_timestamps: true
+show_issue_time: true
+show_expiry_time: true
+show_validity: true
+collapse_safety_advice: true
 show_river_heights: true
 ```
 
-All five detailed-content switches default to true and do not alter compact or summary text rendering. Weather situation is displayed independently. Empty or malformed optional sections are omitted; the title and valid timing remain useful when enrichment is absent. Details start expanded; each warning can be collapsed independently and its expansion is retained through same-ID sensor updates. Expansion is reset after removal/unavailability or card reconfiguration. Safety advice remains outside the collapsible panel and is visible by default. Warning URL and reference links are optional; only absolute credential-free HTTPS links are rendered, duplicate destinations are omitted, and links open a separate browsing context. Text is inserted as text, not HTML. Links are not fetched or validated for availability by the card. Fixed synthetic timestamps do not affect active state.
+The existing detailed content visibility switches default to true. The two date switches also work in Summary; they are independent of each other and of validity. Existing YAML using `show_timestamps` still controls the default Detailed date and validity visibility, unless the corresponding new option is explicitly configured. Summary retains its original issued-only default. Weather situation is displayed independently. Empty or malformed optional sections are omitted; the title and valid timing remain useful when enrichment is absent. Details start expanded; each warning can be collapsed independently and its expansion is retained through same-ID sensor updates. Expansion is reset after removal/unavailability or card reconfiguration. Safety advice remains separate from warning details and is visible by default. Enable `collapse_safety_advice` to start with a collapsed safety panel retaining its accent border; it can be expanded independently per warning and retains its state on same-ID updates. `show_safety_advice: false` hides it entirely. Warning URL and reference links are optional; only absolute credential-free HTTPS links are rendered, duplicate destinations are omitted, and links open a separate browsing context. Text is inserted as text, not HTML. Links are not fetched or validated for availability by the card. Fixed synthetic timestamps do not affect active state.
 
 A compact instance on the main weather dashboard can use `navigation_path: '#warnings'` to open an existing Bubble Card popup with that hash. Add another instance to the popup in detailed mode. The card has no dependency on Bubble Card. Hash navigation uses a native link; a dashboard path uses ordinary browser navigation, potentially a full page reload. Verify navigation in the target Home Assistant frontend and Companion App. The card does not create a popup or dashboard automatically.
 
@@ -177,7 +183,7 @@ Check all four modes, each content switch, saved settings, independent expansion
 
 ## Standalone browser smoke tests
 
-After building, from the repository root run `python -m http.server 8000 --bind 127.0.0.1` and open `http://127.0.0.1:8000/tests/card/browser-smoke.html`. The page reports 81 checks using the existing synthetic JSON fixtures and actual compiled custom elements. Also open `http://127.0.0.1:8000/tests/card/graphics-smoke.html` for 44 graphics checks using real synthetic PNGs and a mocked Home Assistant media resolver/transport. Neither page is a full Home Assistant frontend; they are optional/manual and not currently part of the GitHub Actions pipeline. The Node tests in `tests/card/` and bundle registration test run automatically in the foundation CI.
+After building, from the repository root run `python -m http.server 8000 --bind 127.0.0.1` and open `http://127.0.0.1:8000/tests/card/browser-smoke.html`. The page reports 104 checks using the existing synthetic JSON fixtures and actual compiled custom elements. Also open `http://127.0.0.1:8000/tests/card/graphics-smoke.html` for 44 graphics checks using real synthetic PNGs and a mocked Home Assistant media resolver/transport. Neither page is a full Home Assistant frontend; they are optional/manual and not currently part of the GitHub Actions pipeline. The Node tests in `tests/card/` and bundle registration test run automatically in the foundation CI.
 
 ## Scope and remaining work
 

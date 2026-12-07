@@ -14,12 +14,18 @@ export const APPEARANCE_OPTIONS = [
   ["show_warning_icons", "Show warning type icons"],
 ] as const;
 
-/** Detailed-mode controls. Existing compact and summary modes are unchanged. */
+/** Shared date controls for Summary and Detailed. */
+export const TIMING_OPTIONS = [
+  ["show_issue_time", "Show issue date and time"],
+  ["show_expiry_time", "Show expiry date and time"],
+] as const;
+
+/** Detailed-mode content controls. */
 export const DETAIL_OPTIONS = [
   ["show_summary", "Show summary"],
   ["show_details", "Show warning details"],
   ["show_safety_advice", "Show safety advice"],
-  ["show_timestamps", "Show timing and validity"],
+  ["show_validity", "Show validity and next update"],
   ["show_river_heights", "Show river-height observations"],
 ] as const;
 
@@ -49,6 +55,10 @@ export interface CardConfig {
   show_details: boolean;
   show_safety_advice: boolean;
   show_timestamps: boolean;
+  show_issue_time?: boolean;
+  show_expiry_time?: boolean;
+  show_validity: boolean;
+  collapse_safety_advice: boolean;
   show_river_heights: boolean;
   show_images: boolean;
   image_presentation: ImagePresentation;
@@ -133,7 +143,13 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
   if (!validNavigation(navigationPath)) {
     throw new Error("Enter a local dashboard path or popup fragment.");
   }
-  for (const [key] of [...DETAIL_OPTIONS, ...GRAPHIC_OPTIONS, ...APPEARANCE_OPTIONS]) {
+  for (const key of [
+    ...[...DETAIL_OPTIONS, ...TIMING_OPTIONS, ...GRAPHIC_OPTIONS, ...APPEARANCE_OPTIONS].map(
+      ([key]) => key,
+    ),
+    "show_timestamps",
+    "collapse_safety_advice",
+  ]) {
     if (input[key] !== undefined && typeof input[key] !== "boolean") {
       throw new Error(`${key} must be true or false.`);
     }
@@ -184,6 +200,17 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
     show_details: input.show_details !== false,
     show_safety_advice: input.show_safety_advice !== false,
     show_timestamps: input.show_timestamps !== false,
+    ...(typeof input.show_issue_time === "boolean"
+      ? { show_issue_time: input.show_issue_time }
+      : {}),
+    ...(typeof input.show_expiry_time === "boolean"
+      ? { show_expiry_time: input.show_expiry_time }
+      : {}),
+    show_validity:
+      typeof input.show_validity === "boolean"
+        ? input.show_validity
+        : input.show_timestamps !== false,
+    collapse_safety_advice: input.collapse_safety_advice === true,
     show_river_heights: input.show_river_heights !== false,
     show_images: input.show_images !== false,
     image_presentation: imagePresentation,
@@ -192,6 +219,19 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
     show_image_captions: input.show_image_captions !== false,
     allow_full_size: input.allow_full_size !== false,
     show_image_controls: input.show_image_controls !== false,
+  };
+}
+
+/** Preserve legacy mode defaults until the user explicitly selects a date option. */
+export function timingVisibility(config: CardConfig): {
+  show_issue_time: boolean;
+  show_expiry_time: boolean;
+} {
+  return {
+    show_issue_time:
+      config.show_issue_time ?? (config.mode !== "detailed" || config.show_timestamps),
+    show_expiry_time:
+      config.show_expiry_time ?? (config.mode === "detailed" && config.show_timestamps),
   };
 }
 

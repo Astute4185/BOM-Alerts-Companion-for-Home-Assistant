@@ -497,6 +497,124 @@
             editor.shadowRoot.querySelector("#accent_color").value === "#123456",
           "appearance settings persist",
         );
+        // Independent dates and optional safety disclosure.
+        for (const presentation of ["summary", "detailed"]) {
+          for (const issued of [true, false]) {
+            for (const expiry of [true, false]) {
+              card.setConfig({
+                ...config,
+                mode: presentation,
+                show_issue_time: issued,
+                show_expiry_time: expiry,
+                show_validity: true,
+              });
+              show(flood);
+              check(
+                row().textContent.includes("Issued:") === issued &&
+                  row().textContent.includes("Expires:") === expiry,
+                `${presentation}: independent dates ${issued}/${expiry}`,
+              );
+            }
+          }
+        }
+        card.setConfig({ ...config, mode: "detailed", show_validity: false });
+        check(
+          row().textContent.includes("Issued:") &&
+            row().textContent.includes("Expires:") &&
+            !row().textContent.includes("Validity:") &&
+            !row().textContent.includes("Next update:"),
+          "validity independent of dates",
+        );
+        card.setConfig({ ...config, mode: "summary" });
+        check(
+          row().textContent.includes("Issued:") && !row().textContent.includes("Expires:"),
+          "legacy summary date defaults",
+        );
+        card.setConfig({ ...config, mode: "summary", show_expiry_time: true });
+        show(malformed);
+        check(!row().textContent.includes("Expires:"), "invalid expiry omitted in summary");
+        card.setConfig({ ...config, mode: "detailed", collapse_safety_advice: true });
+        show(flood);
+        const safetyPanel = () => row().querySelector("details.safety");
+        check(
+          !safetyPanel().open &&
+            safetyPanel().querySelector("summary").textContent === "Safety advice" &&
+            parseFloat(getComputedStyle(safetyPanel()).borderInlineStartWidth) === 3,
+          "collapsed safety retains callout border",
+        );
+        safetyPanel().querySelector("summary").click();
+        row().querySelector(".warning-details summary").click();
+        check(
+          safetyPanel().open && !row().querySelector(".warning-details").open,
+          "safety and details independently expandable",
+        );
+        const updatedSafety = structuredClone(flood);
+        updatedSafety.attributes.warnings[0].safety_advice = "TEST — updated safety advice";
+        show(updatedSafety);
+        check(
+          safetyPanel().open &&
+            !row().querySelector(".warning-details").open &&
+            safetyPanel().querySelector("p").textContent === "TEST — updated safety advice",
+          "both disclosure states survive update",
+        );
+        const anotherSafety = structuredClone(updatedSafety.attributes.warnings[0]);
+        anotherSafety.id = "TEST_SECOND_SAFETY";
+        show({
+          ...updatedSafety,
+          state: "2",
+          attributes: { warnings: [updatedSafety.attributes.warnings[0], anotherSafety] },
+        });
+        check(
+          safetyPanel().open && !root.querySelectorAll("details.safety")[1].open,
+          "independent safety disclosures per warning",
+        );
+        show(await fixture("no-warnings"));
+        show(flood);
+        check(!safetyPanel().open, "safety expansion resets after clear");
+        card.setConfig({
+          ...config,
+          mode: "detailed",
+          collapse_safety_advice: true,
+          show_safety_advice: false,
+        });
+        check(!row().querySelector(".safety"), "safety visibility overrides collapse option");
+        card.setConfig({ ...config, mode: "detailed", collapse_safety_advice: true });
+        show(await fixture("enrichment-unavailable"));
+        check(!row().querySelector(".safety"), "missing safety content omitted");
+        editor.setConfig({ ...config, mode: "summary" });
+        const timingRoot = editor.shadowRoot;
+        check(
+          !timingRoot.querySelector("#timing-options").hidden &&
+            timingRoot.querySelector("#show_issue_time").checked &&
+            !timingRoot.querySelector("#show_expiry_time").checked,
+          "summary editor date defaults",
+        );
+        const nextMode = timingRoot.querySelector("#mode");
+        nextMode.value = "detailed";
+        nextMode.dispatchEvent(new Event("change"));
+        check(
+          timingRoot.querySelector("#show_expiry_time").checked,
+          "detailed defaults update on mode switch",
+        );
+        timingRoot.querySelector("#show_issue_time").click();
+        timingRoot.querySelector("#collapse_safety_advice").click();
+        check(
+          changed.show_issue_time === false && changed.collapse_safety_advice === true,
+          "independent editor configuration events",
+        );
+        editor.setConfig(changed);
+        check(
+          !timingRoot.querySelector("#show_issue_time").checked &&
+            timingRoot.querySelector("#collapse_safety_advice").checked,
+          "new settings persist on editor reload",
+        );
+        const compactMode = timingRoot.querySelector("#mode");
+        compactMode.value = "compact";
+        compactMode.dispatchEvent(new Event("change"));
+        check(
+          timingRoot.querySelector("#timing-options").hidden,
+          "compact editor hides timing controls",
+        );
         result.textContent = `PASS: ${passed} browser checks`;
         result.dataset.status = "passed";
       } catch (error) {

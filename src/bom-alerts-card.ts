@@ -5,6 +5,7 @@ import {
   statusIcon,
   warningIcon,
   issueLabel,
+  timingVisibility,
   normalizeCardConfig,
   warningSensorOptions,
   type CardConfig,
@@ -54,6 +55,8 @@ const styles = `
   details > summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: center; }
   .safety { padding: 12px; border-inline-start: 3px solid var(--bom-active-accent);
       background: var(--secondary-background-color, transparent); border-radius: 4px; }
+  .safety > summary { font-size: .9rem; }
+  .safety > summary:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; }
   .metadata { margin: 10px 0 0; font-size: .85rem; color: var(--secondary-text-color); }
   .metadata p { margin-top: 4px; }
   .references a { display: flex; overflow-wrap: anywhere; min-width: 0; }
@@ -137,23 +140,40 @@ function renderRiverHeights(observations: RiverHeight[]): HTMLElement {
   return section;
 }
 
+interface ExpansionState {
+  details: boolean;
+  safety: boolean;
+}
+
+function renderTiming(container: HTMLElement, warning: CardWarning, config: CardConfig): void {
+  const timing = timingVisibility(config);
+  for (const [enabled, label, value] of [
+    [timing.show_issue_time, "Issued", warning.issueTime],
+    [timing.show_expiry_time, "Expires", warning.expiryTime],
+  ] as const) {
+    const formatted = enabled ? issueLabel(value) : "";
+    if (formatted) {
+      const timestamp = element("p", `${label}: ${formatted}`);
+      if (config.mode === "summary") timestamp.className = "issued";
+      container.append(timestamp);
+    }
+  }
+}
+
 function renderDetailed(
   row: HTMLElement,
   warning: CardWarning,
   config: CardConfig,
-  expanded: boolean,
+  expansion?: ExpansionState,
 ): void {
   const metadata = element("div");
   metadata.className = "metadata";
   if (warning.warningNumber !== undefined) {
     metadata.append(element("p", `Warning number: ${warning.warningNumber}`));
   }
-  if (config.show_timestamps) {
-    const issued = issueLabel(warning.issueTime);
-    const expiry = issueLabel(warning.expiryTime);
+  renderTiming(metadata, warning, config);
+  if (config.show_validity) {
     for (const [label, value] of [
-      ["Issued", issued],
-      ["Expires", expiry],
       ["Validity", warning.validityPeriod],
       ["Next update", warning.nextIssue],
     ]) {
@@ -168,11 +188,20 @@ function renderDetailed(
     row.append(textSection("Weather situation", warning.weatherSituation));
   }
   if (config.show_safety_advice && warning.safetyAdvice) {
-    row.append(textSection("Safety advice", warning.safetyAdvice, "safety"));
+    if (config.collapse_safety_advice) {
+      const safety = element("details");
+      safety.className = "safety";
+      safety.open = expansion?.safety ?? false;
+      safety.append(element("summary", "Safety advice"), element("p", warning.safetyAdvice));
+      row.append(safety);
+    } else {
+      row.append(textSection("Safety advice", warning.safetyAdvice, "safety"));
+    }
   }
   if (config.show_details && warning.details) {
     const details = element("details");
-    details.open = expanded;
+    details.className = "warning-details";
+    details.open = expansion?.details ?? true;
     details.append(element("summary", "Warning details"), element("p", warning.details));
     row.append(details);
   }
@@ -260,11 +289,15 @@ export class BomAlertsCard extends HTMLElement {
 
   private render(preserveExpansion = false): void {
     if (!this.config) return;
-    const expansion = new Map<string, boolean>();
+    const expansion = new Map<string, ExpansionState>();
     if (preserveExpansion) {
       for (const row of this.root.querySelectorAll<HTMLElement>("article")) {
-        const details = row.querySelector("details");
-        if (row.dataset.warningId && details) expansion.set(row.dataset.warningId, details.open);
+        if (row.dataset.warningId) {
+          expansion.set(row.dataset.warningId, {
+            details: row.querySelector<HTMLDetailsElement>("details.warning-details")?.open ?? true,
+            safety: row.querySelector<HTMLDetailsElement>("details.safety")?.open ?? false,
+          });
+        }
       }
     }
     this.renderedEntity = this.entity;
@@ -358,15 +391,10 @@ export class BomAlertsCard extends HTMLElement {
       row.append(heading);
       if (this.config.mode === "summary") {
         if (warning.summary) row.append(element("p", warning.summary));
-        const issued = issueLabel(warning.issueTime);
-        if (issued) {
-          const timestamp = element("p", `Issued: ${issued}`);
-          timestamp.className = "issued";
-          row.append(timestamp);
-        }
+        renderTiming(row, warning, config);
       }
       if (this.config.mode === "detailed") {
-        renderDetailed(row, warning, this.config, expansion.get(warning.id) ?? true);
+        renderDetailed(row, warning, config, expansion.get(warning.id));
       }
       if (this.config.mode !== "compact" && this.config.show_images && warning.images.length) {
         const gallery =

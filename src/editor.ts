@@ -2,6 +2,8 @@ import {
   CARD_TYPE,
   APPEARANCE_OPTIONS,
   DETAIL_OPTIONS,
+  TIMING_OPTIONS,
+  timingVisibility,
   GRAPHIC_OPTIONS,
   normalizeCardConfig,
   validNavigation,
@@ -115,6 +117,39 @@ export class BomAlertsCardEditor extends HTMLElement {
       label.prepend(checkbox);
       content.append(label);
     }
+    const collapseSafety = document.createElement("input");
+    collapseSafety.type = "checkbox";
+    collapseSafety.id = "collapse_safety_advice";
+    collapseSafety.checked = this.config.collapse_safety_advice;
+    collapseSafety.addEventListener("change", () =>
+      this.change("collapse_safety_advice", collapseSafety.checked),
+    );
+    const collapseLabel = this.label(
+      "Make safety advice collapsible (initially collapsed)",
+      collapseSafety.id,
+    );
+    collapseLabel.className = "toggle";
+    collapseLabel.prepend(collapseSafety);
+    content.append(collapseLabel);
+    const timing = document.createElement("fieldset");
+    timing.id = "timing-options";
+    const timingLegend = document.createElement("legend");
+    timingLegend.textContent = "Warning dates";
+    timing.append(timingLegend);
+    timing.hidden = mode.value === "compact" || mode.value === "badge";
+    const initialTiming = timingVisibility(this.config);
+    const timingChecks = TIMING_OPTIONS.map(([key, labelText]) => {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.id = key;
+      checkbox.checked = initialTiming[key];
+      checkbox.addEventListener("change", () => this.change(key, checkbox.checked));
+      const label = this.label(labelText, key);
+      label.className = "toggle";
+      label.prepend(checkbox);
+      timing.append(label);
+      return [key, checkbox] as const;
+    });
     const graphics = document.createElement("fieldset");
     graphics.id = "graphic-options";
     const graphicsLegend = document.createElement("legend");
@@ -161,7 +196,12 @@ export class BomAlertsCardEditor extends HTMLElement {
     mode.addEventListener("change", () => {
       content.hidden = mode.value !== "detailed";
       graphics.hidden = mode.value === "compact" || mode.value === "badge";
+      timing.hidden = mode.value === "compact" || mode.value === "badge";
       this.change("mode", mode.value);
+      if (this.config) {
+        const visibility = timingVisibility(this.config);
+        for (const [key, checkbox] of timingChecks) checkbox.checked = visibility[key];
+      }
     });
     const title = document.createElement("input");
     title.id = "title";
@@ -257,6 +297,7 @@ export class BomAlertsCardEditor extends HTMLElement {
       title,
       appearance,
       interaction,
+      timing,
       content,
       graphics,
     );
