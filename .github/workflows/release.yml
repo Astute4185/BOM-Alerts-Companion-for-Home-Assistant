@@ -1,0 +1,91 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Use a version tag such as v0.9.1 or v1.0.0."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Release tags must point to a commit merged into main."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r tests/blueprints/requirements.txt
+      - run: python -B -m unittest discover -s tests/blueprints -v
+      - name: Stage release assets
+        shell: bash
+        run: |
+          mkdir release-assets
+          cp dist/bom-alerts-card.js release-assets/
+          cp blueprints/script/bom-warning-notification.yaml release-assets/
+          cp blueprints/automation/bom-warning-notifications.yaml release-assets/
+          for file in release-assets/*; do
+            test -s "$file"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Publish tested assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s release-assets/bom-alerts-card.js
+          test -s release-assets/bom-warning-notification.yaml
+          test -s release-assets/bom-warning-notifications.yaml
+          notes=()
+          if [[ "$GITHUB_REF_NAME" == v0.* ]]; then
+            notes=(--notes "Development release for HACS installation and compatibility testing. Not the production-ready v1.0 release.")
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes "${notes[@]}" \
+            release-assets/bom-alerts-card.js \
+            release-assets/bom-warning-notification.yaml \
+            release-assets/bom-warning-notifications.yaml
