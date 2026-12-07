@@ -20,6 +20,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r tests/card/requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/card/run-browser.py
       - uses: actions/upload-artifact@v4
         with:
           name: bom-alerts-card-${{ github.sha }}

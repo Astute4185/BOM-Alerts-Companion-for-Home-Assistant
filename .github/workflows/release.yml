@@ -1,0 +1,140 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (e.g. v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Use a version tag such as v0.9.1 or v1.0.0."
+            exit 1
+          fi
+          if [[ "$(git rev-list -n 1 "refs/tags/$RELEASE_TAG")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Checkout does not match the requested tag."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Release tags must point to a commit merged into main."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r tests/blueprints/requirements.txt
+      - run: python -B -m unittest discover -s tests/blueprints -v
+      - name: Browser regression checks (when present in tagged source)
+        run: |
+          if [[ -f tests/card/run-browser.py && -f tests/card/requirements.txt ]]; then
+            python -m pip install -r tests/card/requirements.txt
+            python -m playwright install --with-deps chromium
+            python tests/card/run-browser.py
+          else
+            echo "::warning::Older tag predates automated browser checks. Run native runtime acceptance separately."
+          fi
+      - name: Stage release assets
+        shell: bash
+        run: |
+          test "$(jq -r .filename hacs.json)" = "bom-alerts-card.js"
+          mkdir release-assets
+          cp dist/bom-alerts-card.js release-assets/
+          cp blueprints/script/bom-warning-notification.yaml release-assets/
+          cp blueprints/automation/bom-warning-notifications.yaml release-assets/
+          for file in release-assets/*; do
+            test -s "$file"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Publish tested assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s release-assets/bom-alerts-card.js
+          test -s release-assets/bom-warning-notification.yaml
+          test -s release-assets/bom-warning-notifications.yaml
+          # Resume an incomplete release without replacing existing assets.
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets,isDraft > release.json; then
+            for file in release-assets/*; do
+              name="${file##*/}"
+              if jq -e --arg name "$name" 'any(.assets[]; .name == $name)' release.json > /dev/null; then
+                temp_dir=$(mktemp -d)
+                gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$temp_dir"
+                if ! cmp -s "$file" "$temp_dir/$name"; then
+                  echo "::error::Existing asset $name differs from the tagged build. Use a new version; no asset was overwritten."
+                  exit 1
+                fi
+                rm -rf "$temp_dir"
+              fi
+            done
+            for file in release-assets/*; do
+              name="${file##*/}"
+              if ! jq -e --arg name "$name" 'any(.assets[]; .name == $name)' release.json > /dev/null; then
+                gh release upload "$RELEASE_TAG" "$file" --repo "$GITHUB_REPOSITORY"
+              fi
+            done
+            if jq -e '.isDraft' release.json > /dev/null; then
+              gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+            fi
+            exit 0
+          fi
+          notes=()
+          if [[ "$RELEASE_TAG" == v0.* ]]; then
+            notes=(--notes "Development release for HACS installation and compatibility testing. Not the production-ready v1.0 release.")
+          fi
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$RELEASE_TAG" \
+            --generate-notes "${notes[@]}" \
+            release-assets/bom-alerts-card.js \
+            release-assets/bom-warning-notification.yaml \
+            release-assets/bom-warning-notifications.yaml

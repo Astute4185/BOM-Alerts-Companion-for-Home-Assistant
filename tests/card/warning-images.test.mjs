@@ -142,3 +142,26 @@ test("authenticated resolution and fetch handle success, error and cancellation"
   );
   assert.equal(fetchMock.mock.callCount(), calls);
 });
+
+test("streaming size limit rejects oversized media without a content-length header", async (t) => {
+  const image = frame(1);
+  const signal = new AbortController().signal;
+  let cancelled = false;
+  const response = new Response(
+    new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(6 * 1024 * 1024));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }),
+    { headers: { "content-type": "image/png" } },
+  );
+  t.mock.method(globalThis, "fetch", async () => response);
+  const hass = {
+    callWS: async () => ({ url: `${image.url}?authSig=synthetic`, mime_type: image.content_type }),
+  };
+  await assert.rejects(loadWarningImage(hass, image, signal), /size limit/);
+  assert.equal(cancelled, true);
+});
