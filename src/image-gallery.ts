@@ -6,9 +6,13 @@ const TAG = "bom-alerts-image-gallery";
 const styles = `
   :host { display: block; margin-top: 14px; min-width: 0; }
   [hidden] { display: none !important; }
-  figure { margin: 0; min-width: 0; }
+  figure { margin: 0; min-width: 0; position: relative; }
   .frame { touch-action: pan-y pinch-zoom; min-width: 0; }
   img { display: block; width: 100%; max-height: 440px; object-fit: contain; }
+  /* Reserve a viewport through decoding and across different image proportions. */
+  .frame.stable { position: relative; aspect-ratio: 4 / 3; max-height: 440px; }
+  .frame.stable > img, .frame.stable > .enlarge { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .frame.stable img { height: 100%; object-fit: contain; }
   button { font: inherit; cursor: pointer; min-height: 44px; border-radius: 6px;
     color: var(--primary-text-color); background: var(--card-background-color, transparent);
     border: 1px solid var(--divider-color, #888); padding: 6px 10px; }
@@ -16,6 +20,11 @@ const styles = `
   figcaption, .status { color: var(--secondary-text-color); font-size: .85rem;
     white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
   figcaption:empty, .status:empty { display: none; }
+  figcaption { display: grid; }
+  figcaption > span { grid-area: 1 / 1; min-width: 0; }
+  figcaption > span[aria-hidden="true"] { visibility: hidden; }
+  .status.loading { position: absolute; top: 8px; left: 8px; right: 8px; margin: 0;
+    pointer-events: none; }
   .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .position { font-size: .85rem; flex: 1 1 100%; }
   dialog { max-width: 95vw; max-height: 95dvh; box-sizing: border-box; overflow: auto;
@@ -251,15 +260,36 @@ export class WarningImageGallery extends HTMLElement {
     this.renderFrame();
   }
 
+  private renderCaption(image: WarningImage | undefined, stable: boolean): void {
+    this.caption.replaceChildren();
+    if (!image || !this.config?.show_image_captions) return;
+    // Reserve the tallest caption at the current width without exposing inactive text.
+    const candidates = stable ? this.images : [image];
+    for (const candidate of candidates) {
+      const text = [...new Set([candidate.title, candidate.caption].filter(Boolean))].join("\n");
+      if (!text) continue;
+      const caption = node("span", text);
+      if (candidate.sequence !== image.sequence) caption.setAttribute("aria-hidden", "true");
+      this.caption.append(caption);
+    }
+  }
+
   private renderFrame(): void {
     this.cancel();
     this.frame.replaceChildren();
-    this.caption.textContent = "";
     const image =
       this.available.find((item) => item.sequence === this.selected) ?? this.available[0];
     this.selected = image?.sequence ?? 0;
+    const stable = this.carousel && this.images.length > 1;
+    this.frame.classList.toggle("stable", stable);
+    this.renderCaption(image, stable);
     this.updateControls();
-    this.status.textContent = image ? "Loading warning graphic…" : "Warning graphics unavailable";
+    this.status.classList.toggle("loading", stable && Boolean(image) && !this.failed.size);
+    this.status.textContent = !image
+      ? "Warning graphics unavailable"
+      : this.failed.size
+        ? "Some warning graphics are unavailable."
+        : "Loading warning graphic…";
     if (!image || !this.active) return;
     const generation = this.generation;
     const request = new AbortController();
@@ -289,9 +319,7 @@ export class WarningImageGallery extends HTMLElement {
           enlarge.append(graphic);
           this.frame.append(enlarge);
         } else this.frame.append(graphic);
-        this.caption.textContent = this.config?.show_image_captions
-          ? [...new Set([image.title, image.caption].filter(Boolean))].join("\n")
-          : "";
+        this.status.classList.remove("loading");
         this.status.textContent = this.failed.size ? "Some warning graphics are unavailable." : "";
         this.schedule();
       })
