@@ -4,7 +4,7 @@ An independent companion to the Bureau of Meteorology (BOM) integration for Home
 
 The project extends the existing warning sensor with configurable notifications, automation and interactive dashboard cards. It does not replace the BOM integration or make additional requests to BOM.
 
-> **Development status:** Notification blueprints are implemented and undergoing runtime validation. Compact, summary and detailed dashboard modes are available for development testing; warning graphics are implemented for development testing; river-height tables and HACS distribution are planned.
+> **Development status:** Notification blueprints are implemented and undergoing runtime validation. Badge, compact, summary and detailed dashboard modes are available for development testing; warning graphics and river-height tables are implemented for development testing; HACS distribution is planned.
 
 ## Project components
 
@@ -41,7 +41,7 @@ The BOM integration remains the source of warning data. The companion consumes t
 
 ## Dashboard experience
 
-The card supports compact, summary and detailed layouts, expandable warning information, safety advice and a visual configuration editor. Image galleries and river-height observations are planned. Standard Home Assistant Sections and Masonry dashboards are the target, with optional Bubble Card compatibility. See the [dashboard card guide](docs/dashboard-card.md) for development installation and testing.
+The card supports badge, compact, summary and detailed layouts, configurable appearance, visibility and header navigation, expandable warning information, safety advice and a visual configuration editor. Image galleries and structured river-height observations are available for development testing. Standard Home Assistant Sections and Masonry dashboards are the target, with optional Bubble Card compatibility. See the [dashboard card guide](docs/dashboard-card.md) for development installation and testing.
 
 Native Home Assistant support comes first. Bubble Card will not be a required dependency, and notifications and the dashboard card will work independently.
 
@@ -66,8 +66,9 @@ Native Home Assistant support comes first. Bubble Card will not be a required de
 | Development milestone | Synthetic warning test harness | Available for testing |
 | v0.4–v0.5 | Dashboard card, visual editor and detailed warning presentation | Implemented; runtime validation in progress |
 | v0.6 | Warning graphics, carousel and slideshow | Implemented; runtime validation pending |
-| v0.7 | Flood observations | Planned |
-| v0.8–v0.9 | Native and custom layout compatibility; end-to-end validation | Planned |
+| v0.7 | Flood observations | Implemented; runtime validation pending |
+| v0.8 | Badge, appearance, visibility and layout compatibility | Implemented; runtime validation pending |
+| v0.9 | End-to-end release validation | Planned |
 | v1.0 | Public release and planned HACS card distribution | Planned |
 
 ## Contributing

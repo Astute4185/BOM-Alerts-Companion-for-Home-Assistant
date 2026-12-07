@@ -1,10 +1,18 @@
 import { classifyWarningState, type WarningState } from "./warning-state.js";
 
 import { warningImages, type MediaHass } from "./warning-images.js";
-import type { WarningImage } from "./types.js";
+import type { RiverHeight, WarningImage } from "./types.js";
+import { riverHeights } from "./river-heights.js";
 
 export const CARD_TYPE = "bom-alerts-card";
-export type CardMode = "compact" | "summary" | "detailed";
+export type CardMode = "badge" | "compact" | "summary" | "detailed";
+export type TapAction = "none" | "navigate" | "more-info";
+
+export const APPEARANCE_OPTIONS = [
+  ["show_warning_count", "Show warning count"],
+  ["hide_when_clear", "Hide when no warnings are active"],
+  ["show_warning_icons", "Show warning type icons"],
+] as const;
 
 /** Detailed-mode controls. Existing compact and summary modes are unchanged. */
 export const DETAIL_OPTIONS = [
@@ -12,6 +20,7 @@ export const DETAIL_OPTIONS = [
   ["show_details", "Show warning details"],
   ["show_safety_advice", "Show safety advice"],
   ["show_timestamps", "Show timing and validity"],
+  ["show_river_heights", "Show river-height observations"],
 ] as const;
 
 export const GRAPHIC_OPTIONS = [
@@ -30,10 +39,17 @@ export interface CardConfig {
   mode: CardMode;
   title: string;
   navigation_path: string;
+  tap_action: TapAction;
+  show_warning_count: boolean;
+  hide_when_clear: boolean;
+  show_warning_icons: boolean;
+  active_icon: string;
+  accent_color: string;
   show_summary: boolean;
   show_details: boolean;
   show_safety_advice: boolean;
   show_timestamps: boolean;
+  show_river_heights: boolean;
   show_images: boolean;
   image_presentation: ImagePresentation;
   slideshow: boolean;
@@ -61,6 +77,7 @@ export interface CardLink {
 
 export interface CardWarning {
   id: string;
+  type: string;
   title: string;
   summary: string;
   issueTime: string;
@@ -75,6 +92,7 @@ export interface CardWarning {
   warningUrl: string;
   referenceLinks: CardLink[];
   images: WarningImage[];
+  riverHeights: RiverHeight[];
 }
 
 export interface CardView {
@@ -94,6 +112,14 @@ export function validNavigation(value: string): boolean {
   );
 }
 
+export function validActiveIcon(value: string): boolean {
+  return value === "" || /^mdi:[a-z0-9-]+$/.test(value);
+}
+
+export function validAccentColor(value: string): boolean {
+  return value === "" || /^#[a-f0-9]{6}$/i.test(value);
+}
+
 export function normalizeCardConfig(input: Record<string, unknown>): CardConfig {
   const entity = text(input.entity);
   const mode = input.mode ?? "compact";
@@ -101,16 +127,28 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
   if (entity && !/^sensor\.[a-z0-9_]+$/.test(entity)) {
     throw new Error("Select a sensor entity.");
   }
-  if (mode !== "compact" && mode !== "summary" && mode !== "detailed") {
-    throw new Error("Select compact, summary or detailed mode.");
+  if (mode !== "badge" && mode !== "compact" && mode !== "summary" && mode !== "detailed") {
+    throw new Error("Select badge, compact, summary or detailed mode.");
   }
   if (!validNavigation(navigationPath)) {
     throw new Error("Enter a local dashboard path or popup fragment.");
   }
-  for (const [key] of [...DETAIL_OPTIONS, ...GRAPHIC_OPTIONS]) {
+  for (const [key] of [...DETAIL_OPTIONS, ...GRAPHIC_OPTIONS, ...APPEARANCE_OPTIONS]) {
     if (input[key] !== undefined && typeof input[key] !== "boolean") {
       throw new Error(`${key} must be true or false.`);
     }
+  }
+  const tapAction = input.tap_action ?? "none";
+  if (tapAction !== "none" && tapAction !== "navigate" && tapAction !== "more-info") {
+    throw new Error("Select none, navigate or more-info tap action.");
+  }
+  const activeIcon = text(input.active_icon);
+  if (!validActiveIcon(activeIcon)) {
+    throw new Error("Enter an MDI icon, for example mdi:weather-lightning.");
+  }
+  const accentColor = text(input.accent_color);
+  if (!validAccentColor(accentColor)) {
+    throw new Error("Enter a six-digit hex colour, for example #b7791f.");
   }
   const imagePresentation = input.image_presentation ?? "auto";
   const interval = input.slideshow_interval ?? 5;
@@ -136,10 +174,17 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
     mode,
     title: text(input.title) || "BOM Warnings",
     navigation_path: navigationPath,
+    tap_action: tapAction,
+    show_warning_count: input.show_warning_count !== false,
+    hide_when_clear: input.hide_when_clear === true,
+    show_warning_icons: input.show_warning_icons !== false,
+    active_icon: activeIcon,
+    accent_color: accentColor,
     show_summary: input.show_summary !== false,
     show_details: input.show_details !== false,
     show_safety_advice: input.show_safety_advice !== false,
     show_timestamps: input.show_timestamps !== false,
+    show_river_heights: input.show_river_heights !== false,
     show_images: input.show_images !== false,
     image_presentation: imagePresentation,
     slideshow: input.slideshow === true,
@@ -209,6 +254,7 @@ export function cardView(entity?: HassState): CardView {
     ids.add(id);
     warnings.push({
       id,
+      type: text(warning.type),
       title,
       summary: text(warning.summary) || text(warning.weather_situation) || text(warning.details),
       issueTime: text(warning.issue_time),
@@ -226,6 +272,7 @@ export function cardView(entity?: HassState): CardView {
       warningUrl: safeWarningUrl(warning.warning_url),
       referenceLinks: referenceLinks(warning.reference_links),
       images: warningImages(warning.images),
+      riverHeights: riverHeights(warning.river_heights),
     });
   }
   return { status, warnings };
@@ -239,4 +286,38 @@ export function issueLabel(value: string): string {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date);
+}
+
+/** Icons describe the source warning type, not inferred severity. */
+export function warningIcon(type: string): string {
+  switch (type) {
+    case "flood_watch":
+    case "flood_warning":
+      return "mdi:home-flood";
+    case "heatwave_warning":
+      return "mdi:thermometer-high";
+    case "severe_thunderstorm_warning":
+      return "mdi:weather-lightning";
+    case "tropical_cyclone_warning":
+    case "tropical_cyclone_watch":
+      return "mdi:weather-hurricane";
+    case "fire_weather_warning":
+      return "mdi:fire";
+    default:
+      return "mdi:alert-outline";
+  }
+}
+
+export function statusIcon(view: CardView, config: CardConfig): string {
+  if (view.status === "unavailable") return "mdi:alert-circle-outline";
+  if (view.status === "clear") return "mdi:check-circle-outline";
+  if (config.active_icon) return config.active_icon;
+  const icons = new Set(view.warnings.map((warning) => warningIcon(warning.type)));
+  return config.show_warning_icons && icons.size === 1
+    ? (icons.values().next().value ?? "mdi:alert-outline")
+    : "mdi:alert-outline";
+}
+
+export function cardHidden(view: CardView, config: CardConfig, preview: boolean): boolean {
+  return config.hide_when_clear && view.status === "clear" && !preview;
 }

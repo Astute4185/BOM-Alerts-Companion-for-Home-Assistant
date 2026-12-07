@@ -1,9 +1,12 @@
 import {
   CARD_TYPE,
+  APPEARANCE_OPTIONS,
   DETAIL_OPTIONS,
   GRAPHIC_OPTIONS,
   normalizeCardConfig,
   validNavigation,
+  validActiveIcon,
+  validAccentColor,
   warningSensorOptions,
   type CardConfig,
   type CardHass,
@@ -15,7 +18,8 @@ const styles = `
   input, select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px;
     font: inherit; color: var(--primary-text-color); background: var(--card-background-color, #fff);
     border: 1px solid var(--divider-color, #777); border-radius: 6px; }
-  fieldset { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--divider-color, #777); }
+  fieldset { min-width: 0; margin: 12px 0; padding: 8px 12px; border: 1px solid var(--divider-color, #777); }
+  fieldset[hidden] { display: none; }
   .toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
   .toggle input { width: 20px; min-height: 20px; accent-color: var(--primary-color); }
   p { color: var(--secondary-text-color); font-size: .85rem; margin: 5px 0 12px; }
@@ -88,12 +92,14 @@ export class BomAlertsCardEditor extends HTMLElement {
     const mode = document.createElement("select");
     mode.id = "mode";
     mode.append(
+      new Option("Badge", "badge"),
       new Option("Compact", "compact"),
       new Option("Summary", "summary"),
       new Option("Detailed", "detailed"),
     );
     mode.value = this.config.mode;
     const content = document.createElement("fieldset");
+    content.id = "detail-options";
     const legend = document.createElement("legend");
     legend.textContent = "Detailed content";
     content.append(legend);
@@ -110,10 +116,11 @@ export class BomAlertsCardEditor extends HTMLElement {
       content.append(label);
     }
     const graphics = document.createElement("fieldset");
+    graphics.id = "graphic-options";
     const graphicsLegend = document.createElement("legend");
     graphicsLegend.textContent = "Warning graphics";
     graphics.append(graphicsLegend);
-    graphics.hidden = mode.value === "compact";
+    graphics.hidden = mode.value === "compact" || mode.value === "badge";
     for (const [key, labelText] of GRAPHIC_OPTIONS) {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
@@ -153,7 +160,7 @@ export class BomAlertsCardEditor extends HTMLElement {
     );
     mode.addEventListener("change", () => {
       content.hidden = mode.value !== "detailed";
-      graphics.hidden = mode.value === "compact";
+      graphics.hidden = mode.value === "compact" || mode.value === "badge";
       this.change("mode", mode.value);
     });
     const title = document.createElement("input");
@@ -171,21 +178,87 @@ export class BomAlertsCardEditor extends HTMLElement {
       );
       if (navigation.reportValidity()) this.change("navigation_path", value);
     });
+    const appearance = document.createElement("fieldset");
+    const appearanceLegend = document.createElement("legend");
+    appearanceLegend.textContent = "Appearance and visibility";
+    appearance.append(appearanceLegend);
+    for (const [key, labelText] of APPEARANCE_OPTIONS) {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.id = key;
+      checkbox.checked = this.config[key];
+      checkbox.addEventListener("change", () => this.change(key, checkbox.checked));
+      const label = this.label(labelText, key);
+      label.className = "toggle";
+      label.prepend(checkbox);
+      appearance.append(label);
+    }
+    for (const [key, labelText, placeholder, validate, message] of [
+      [
+        "active_icon",
+        "Active warning icon (optional)",
+        "mdi:alert-outline",
+        validActiveIcon,
+        "Enter an MDI icon.",
+      ],
+      [
+        "accent_color",
+        "Active warning accent (optional)",
+        "#b7791f",
+        validAccentColor,
+        "Enter a six-digit hex colour.",
+      ],
+    ] as const) {
+      const input = document.createElement("input");
+      input.id = key;
+      input.value = this.config[key];
+      input.placeholder = placeholder;
+      input.addEventListener("change", () => {
+        const value = input.value.trim();
+        input.setCustomValidity(validate(value) ? "" : message);
+        if (input.reportValidity()) this.change(key, value);
+      });
+      appearance.append(this.label(labelText, key), input);
+    }
+    const visibilityHelp = document.createElement("p");
+    visibilityHelp.textContent =
+      "Only confirmed clear states are hidden. Unavailable data and editor previews remain visible.";
+    appearance.append(visibilityHelp);
+    const interaction = document.createElement("fieldset");
+    const interactionLegend = document.createElement("legend");
+    interactionLegend.textContent = "Interaction";
+    interaction.append(interactionLegend);
+    const tapAction = document.createElement("select");
+    tapAction.id = "tap_action";
+    tapAction.append(
+      new Option("None (separate navigation link)", "none"),
+      new Option("Navigate on header tap", "navigate"),
+      new Option("Sensor more info on header tap", "more-info"),
+    );
+    tapAction.value = this.config.tap_action;
+    tapAction.addEventListener("change", () => this.change("tap_action", tapAction.value));
     const help = document.createElement("p");
-    help.textContent = "Optional: shows a View warnings link. Leave blank to omit it.";
+    help.textContent =
+      "A local dashboard path or popup hash. Navigate uses the header as the link; other actions keep a separate View warnings link. Leave blank for no navigation.";
+    interaction.append(
+      this.label("Header tap action", tapAction.id),
+      tapAction,
+      this.label("Dashboard or popup link", "navigation"),
+      navigation,
+      help,
+    );
     this.root.replaceChildren(
       style,
       this.label("Warning sensor", "entity"),
       entity,
       this.label("Presentation", "mode"),
       mode,
-      content,
-      graphics,
       this.label("Card title", "title"),
       title,
-      this.label("Dashboard or popup link", "navigation"),
-      navigation,
-      help,
+      appearance,
+      interaction,
+      content,
+      graphics,
     );
     this.updateEntities();
   }
