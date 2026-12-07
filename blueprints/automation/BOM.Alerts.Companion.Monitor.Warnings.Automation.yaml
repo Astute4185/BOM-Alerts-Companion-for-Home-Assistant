@@ -1,8 +1,8 @@
 blueprint:
-  name: BOM Alerts Extended — Notification Automation
+  name: BOM Alerts Companion — Monitor Warnings (Automation)
   description: >-
     Monitor one BOM warnings sensor and deliver new, revised and resolved
-    warnings through the BOM Alerts Extended notification script. Select the
+    warnings through the BOM Alerts Companion notification script. Select the
     intended people and explicitly enter their Companion App notification
     actions if mobile delivery is wanted. Run actions manually to send a synthetic test notification.
   domain: automation
@@ -18,7 +18,7 @@ blueprint:
               integration: bureau_of_meteorology
     notification_script:
       name: BOM notification script
-      description: Select the script created from the BOM Alerts Extended notification script blueprint.
+      description: Select the script created from the BOM Alerts Companion notification script blueprint.
       selector:
         entity:
           filter:

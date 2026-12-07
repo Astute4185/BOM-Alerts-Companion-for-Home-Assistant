@@ -32,31 +32,31 @@ Normal notification setup is performed through the Home Assistant GUI. You do no
 
 ### 1. Import the notification script blueprint
 
-[![Open blueprint import in Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FAstute4185%2FBOM-Alerts-Companion-for-Home-Assistant%2Fblob%2Fmain%2Fblueprints%2Fscript%2Fbom-warning-notification.yaml)
+[![Open blueprint import in Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FAstute4185%2FBOM-Alerts-Companion-for-Home-Assistant%2Fblob%2Fmain%2Fblueprints%2Fscript%2FBOM.Alerts.Companion.Send.Warning.Script.yaml)
 
 The button imports the current main-branch blueprint. For a reproducible installation, use the file URL from a published release tag instead.
 
-Open [`blueprints/script/bom-warning-notification.yaml`](script/bom-warning-notification.yaml) in this repository and copy its GitHub file URL from the branch or release you want to install.
+Open [`blueprints/script/BOM.Alerts.Companion.Send.Warning.Script.yaml`](script/BOM.Alerts.Companion.Send.Warning.Script.yaml) in this repository and copy its GitHub file URL from the branch or release you want to install.
 
 In Home Assistant:
 
 1. Go to **Settings → Automations & scenes → Blueprints**.
 2. Select **Import Blueprint**, paste the copied URL and import the blueprint.
-3. Create a script from **BOM Alerts Extended — Notification**.
+3. Create a script from **BOM Alerts Companion — Send Warning (Script)**.
 4. Give the script a name, such as `BOM Alert Notification`.
 5. Select your preferred presentation preset, title prefix and notification namespace, then save.
 
-The script is reusable across multiple notification automations. The existing blueprint names use **BOM Alerts Extended**; the repository/project is named **BOM Alerts Companion for Home Assistant**.
+The script is reusable across multiple notification automations. Both blueprints are part of **BOM Alerts Companion for Home Assistant**.
 
 ### 2. Import the notification automation blueprint
 
-[![Open blueprint import in Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FAstute4185%2FBOM-Alerts-Companion-for-Home-Assistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fbom-warning-notifications.yaml)
+[![Open blueprint import in Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FAstute4185%2FBOM-Alerts-Companion-for-Home-Assistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2FBOM.Alerts.Companion.Monitor.Warnings.Automation.yaml)
 
 Use the same release tag as the script when pinning versions.
 
-Open [`blueprints/automation/bom-warning-notifications.yaml`](automation/bom-warning-notifications.yaml), copy its GitHub file URL and import it using the same process.
+Open [`blueprints/automation/BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml`](automation/BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml), copy its GitHub file URL and import it using the same process.
 
-Create an automation from **BOM Alerts Extended — Notification Automation** and configure the following fields.
+Create an automation from **BOM Alerts Companion — Monitor Warnings (Automation)** and configure the following fields.
 
 | Setting | Configuration |
 | --- | --- |

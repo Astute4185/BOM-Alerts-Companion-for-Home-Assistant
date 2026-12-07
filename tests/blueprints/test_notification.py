@@ -37,7 +37,7 @@ BlueprintLoader.add_constructor(
 BlueprintLoader.add_constructor("!input", lambda loader, node: ("input", loader.construct_scalar(node)))
 
 BLUEPRINT = yaml.load(
-    (ROOT / "blueprints/script/bom-warning-notification.yaml").read_text(encoding="utf-8"),
+    (ROOT / "blueprints/script/BOM.Alerts.Companion.Send.Warning.Script.yaml").read_text(encoding="utf-8"),
     Loader=BlueprintLoader,
 )
 

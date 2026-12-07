@@ -71,8 +71,8 @@ jobs:
           test "$(jq -r .filename hacs.json)" = "bom-alerts-card.js"
           mkdir release-assets
           cp dist/bom-alerts-card.js release-assets/
-          cp blueprints/script/bom-warning-notification.yaml release-assets/
-          cp blueprints/automation/bom-warning-notifications.yaml release-assets/
+          cp blueprints/script/BOM.Alerts.Companion.Send.Warning.Script.yaml release-assets/
+          cp blueprints/automation/BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml release-assets/
           for file in release-assets/*; do
             test -s "$file"
           done
@@ -99,8 +99,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test -s release-assets/bom-alerts-card.js
-          test -s release-assets/bom-warning-notification.yaml
-          test -s release-assets/bom-warning-notifications.yaml
+          test -s release-assets/BOM.Alerts.Companion.Send.Warning.Script.yaml
+          test -s release-assets/BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml
           # Resume an incomplete release without replacing existing assets.
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets,isDraft > release.json; then
             for file in release-assets/*; do
@@ -136,5 +136,5 @@ jobs:
             --title "$RELEASE_TAG" \
             --generate-notes "${notes[@]}" \
             release-assets/bom-alerts-card.js \
-            release-assets/bom-warning-notification.yaml \
-            release-assets/bom-warning-notifications.yaml
+            release-assets/BOM.Alerts.Companion.Send.Warning.Script.yaml \
+            release-assets/BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml

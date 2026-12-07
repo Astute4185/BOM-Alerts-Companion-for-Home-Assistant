@@ -52,8 +52,8 @@ Confirm the working tree is clean before tagging. Do not create a GitHub release
 Open GitHub → **Actions → Publish release** and confirm both jobs succeed. Under **Releases**, the selected version must contain these three assets in addition to GitHub's automatic source archives:
 
 - `bom-alerts-card.js`
-- `bom-warning-notification.yaml`
-- `bom-warning-notifications.yaml`
+- `BOM.Alerts.Companion.Send.Warning.Script.yaml`
+- `BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml`
 
 If the build fails, inspect the failed step. If a published asset differs from the tagged build, the action fails without replacing it; publish changed source under a new tag. Do not retag or delete an existing release to force a match. Repairing an older tag does not include later main-branch changes. Immutable releases cannot be modified; use a new version if GitHub prevents repairs.
 
