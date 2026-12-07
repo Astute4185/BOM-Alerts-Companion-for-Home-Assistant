@@ -46,6 +46,13 @@
           const file = url.slice(media.length).split("?")[0];
           requests.push(file);
           if (broken.has(file)) return new Response("missing", { status: 404 });
+          if (file === "portrait.png") {
+            const canvas = document.createElement("canvas");
+            canvas.width = 160;
+            canvas.height = 480;
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+            return new Response(blob, { headers: { "Content-Type": "image/png" } });
+          }
           return originalFetch(`../../dev/warning-harness/media/bom_alerts_dev/${file}`, options);
         }
         return originalFetch(url, options);
@@ -100,7 +107,9 @@
           "authenticated media ID",
         );
         check(
-          gallery().querySelector("figcaption").textContent.includes("Caption 1"),
+          gallery()
+            .querySelector("figcaption span:not([aria-hidden])")
+            .textContent.includes("Caption 1"),
           "caption and title",
         );
         check(
@@ -277,6 +286,87 @@
           "reduced motion starts paused",
         );
         window.matchMedia = originalMatchMedia;
+        // A delayed automatic transition must not move the dashboard below the gallery.
+        show([]);
+        card.setConfig({ ...config, slideshow: true, slideshow_interval: 2 });
+        const varied = [
+          frame(1),
+          {
+            ...frame(2, "portrait.png"),
+            caption: "Long caption with several lines of text. ".repeat(8),
+          },
+          { ...frame(3), title: "", caption: "" },
+        ];
+        show([warning("layout", varied)]);
+        await waitGraphic(1);
+        if (gallery().querySelector(".controls button:last-child").textContent === "Play slideshow")
+          press("Play slideshow");
+        const spacer = document.createElement("div");
+        spacer.style.height = "2000px";
+        document.querySelector("#sandbox").append(spacer);
+        window.scrollTo(0, spacer.getBoundingClientRect().top + window.scrollY - 100);
+        await sleep(50);
+        const height = card.getBoundingClientRect().height;
+        const frameHeight = gallery().querySelector(".frame").getBoundingClientRect().height;
+        const scroll = window.scrollY;
+        let releaseLayout;
+        delayResolution = new Promise((resolve) => {
+          releaseLayout = resolve;
+        });
+        await until(
+          () => gallery().querySelector(".status").textContent === "Loading warning graphic…",
+        );
+        check(
+          card.getBoundingClientRect().height === height &&
+            gallery().querySelector(".frame").getBoundingClientRect().height === frameHeight,
+          "stable layout while automatic frame loads",
+        );
+        check(window.scrollY === scroll, "scroll position retained while loading");
+        releaseLayout();
+        delayResolution = undefined;
+        await waitGraphic(2);
+        check(
+          graphic().naturalHeight > graphic().naturalWidth &&
+            card.getBoundingClientRect().height === height,
+          "portrait and longer caption retain layout",
+        );
+        check(window.scrollY === scroll, "scroll position retained after decode");
+        check(
+          gallery()
+            .querySelector("figcaption span:not([aria-hidden])")
+            .textContent.includes("Long caption"),
+          "only selected caption visible",
+        );
+        await waitGraphic(3);
+        check(
+          card.getBoundingClientRect().height === height && window.scrollY === scroll,
+          "captionless frame retains layout and scroll position",
+        );
+        spacer.remove();
+        show([]);
+        broken.add("frame1.png");
+        show([warning("layout-failure", frames)]);
+        await waitGraphic(2);
+        if (gallery().querySelector(".controls button:last-child").textContent === "Play slideshow")
+          press("Play slideshow");
+        const failureHeight = card.getBoundingClientRect().height;
+        let releaseFailure;
+        delayResolution = new Promise((resolve) => {
+          releaseFailure = resolve;
+        });
+        await until(() => gallery().querySelector(".position").textContent.includes("Source 3"));
+        check(
+          card.getBoundingClientRect().height === failureHeight,
+          "known failed frame does not collapse layout on next transition",
+        );
+        releaseFailure();
+        delayResolution = undefined;
+        await waitGraphic(3);
+        check(
+          card.getBoundingClientRect().height === failureHeight,
+          "known failure status retains layout after decode",
+        );
+        broken.clear();
         show([]);
         const editor = BomAlertsCard.getConfigElement();
         editor.setConfig(config);
