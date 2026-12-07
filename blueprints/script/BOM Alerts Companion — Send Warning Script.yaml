@@ -1,5 +1,5 @@
 blueprint:
-  name: BOM Alerts Extended — Notification
+  name: BOM Alerts Companion — Send Warning (Script)
   description: >-
     Format and deliver one warning. The calling automation supplies recipients,
     location and optional dashboard path. Use the script's test mode to send a synthetic

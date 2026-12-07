@@ -1,5 +1,5 @@
 blueprint:
-  name: BOM Alerts Extended — Notification Automation
+  name: BOM Alerts Companion — Monitor Warnings (Automation)
   description: >-
     Monitor one BOM warnings sensor and deliver new, revised and resolved
     warnings through the BOM Alerts Extended notification script. Select the
