@@ -1,6 +1,6 @@
 {
   "name": "ha-bom-alerts-extended",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Companion warning automations, notifications and dashboard cards for Home Assistant.",
   "type": "module",
