@@ -51,7 +51,7 @@ The path is `/bom-alerts-dev/warnings`. The dashboard uses built-in Markdown, en
 
 ## 4. Create the isolated automation
 
-Import `bom-warning-notifications-dev.yaml` from your development branch (or copy it to a separate path in `/config/blueprints/automation/` and reload automations). It must appear as **BOM Alerts Extended — DEV Notification Automation**, not the original production blueprint. The development copy uses the production logic with a restricted selector and an additional runtime source guard. The offline parity test detects drift from the production blueprint.
+Import `bom-warning-notifications-dev.yaml` from your development branch (or copy it to a separate path in `/config/blueprints/automation/` and reload automations). It must appear as **BOM Alerts Companion — Monitor Warnings (DEV)**, not the original production blueprint. The development copy uses the production logic with a restricted selector and an additional runtime source guard. The offline parity test detects drift from the production blueprint.
 
 Create a new script from the already-imported notification script blueprint, not a new script blueprint:
 

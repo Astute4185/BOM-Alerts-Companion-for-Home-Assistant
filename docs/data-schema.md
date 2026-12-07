@@ -1,6 +1,6 @@
 # Warning sensor contract (v0.1 — provisional)
 
-BOM Alerts Extended consumes the existing Home Assistant Bureau of Meteorology warning entity. It does not call BOM directly. The contract models the HA entity (`entity_id`, string `state`, `attributes`), not an HTTP response envelope.
+BOM Alerts Companion consumes the existing Home Assistant Bureau of Meteorology warning entity. It does not call BOM directly. The contract models the HA entity (`entity_id`, string `state`, `attributes`), not an HTTP response envelope.
 
 ## Reference precedence
 

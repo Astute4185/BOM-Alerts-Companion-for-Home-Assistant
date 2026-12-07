@@ -1,4 +1,4 @@
-# BOM Alerts Extended — v0.2 notification template
+# BOM Alerts Companion — v0.2 notification template
 
 ## Scope
 
@@ -8,8 +8,8 @@ The script uses the v0.1 synthetic fixtures and the image schema amendment v2. E
 
 ## GUI setup and test
 
-1. Commit the blueprint to a feature branch in `Astute4185/ha-bom-alerts-extended`. In GitHub, open `blueprints/script/bom-warning-notification.yaml` on that branch and copy the file URL. Use that actual URL in Home Assistant **Settings → Automations & scenes → Blueprints → Import Blueprint**. Alternatively, copy the YAML file to the HA configuration directory under `blueprints/script/ha-bom-alerts-extended/` and reload scripts. Do not edit the YAML.
-2. Create a script from **BOM Alerts Extended — Notification**. Name it `BOM Alerts Extended Notification`, then select Compact, Standard or Detailed, and optionally change the title prefix or namespace. The namespace must remain stable across calls; distinguish servers if one phone is registered with multiple servers.
+1. In `Astute4185/BOM-Alerts-Companion-for-Home-Assistant` on GitHub, open `blueprints/script/BOM.Alerts.Companion.Send.Warning.Script.yaml` on the branch or tag you want to install and copy the file URL. Use that actual URL in Home Assistant **Settings → Automations & scenes → Blueprints → Import Blueprint**. Alternatively, copy the YAML file to the HA configuration directory under `blueprints/script/ha-bom-alerts-extended/` and reload scripts. Do not edit the YAML.
+2. Create a script from **BOM Alerts Companion — Send Warning (Script)**. Name it `BOM Alerts Companion Send Warning`, then select Compact, Standard or Detailed, and optionally change the title prefix or namespace. The namespace must remain stable across calls; distinguish servers if one phone is registered with multiple servers.
 3. Open **Developer tools → Actions** and find the new script by name. For the standalone development test, enter an explicit Companion App action in Notification destinations (find the exact `notify.mobile_app_...` action in the action picker and copy its identifier). Add one entry per test device. Do not use a generic broadcast service. For routine use, configure recipients in the v0.3 automation rather than in this script.
 4. Optionally enter a real dashboard/view path, such as `/dashboard-weather/warnings`, copied from the address bar without the server URL. A simple fragment, e.g. `/dashboard-weather/warnings#bom`, is accepted, but Bubble pop-up navigation must be tested separately. Select New and enable Send synthetic test notification. Leave Warning data and Warning location blank. Run the action.
 5. Confirm the phone receives a clearly labelled TEST notification. If a dashboard link is configured, tap its body and the View warnings button separately; confirm each opens the same configured view. Otherwise verify normal app tap behaviour. Repeat on Android and iOS. Verify that the intended user can access the view. Repeat the test and check that it replaces the previous test notification.

@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Git, VS Code and Node.js 24 LTS recommended (Node 22 also supported for this foundation).
-- Open the cloned `Astute4185/ha-bom-alerts-extended` repository in VS Code, not the archive or its parent directory. If `code` is on PATH, run `code .` from the repository root.
+- Open the cloned `Astute4185/BOM-Alerts-Companion-for-Home-Assistant` repository in VS Code, not the archive or its parent directory. If `code` is on PATH, run `code .` from the repository root.
 - If prompted, review and trust the workspace. Install recommended extensions from the Extensions view (`@recommended`): YAML, EditorConfig, GitHub Pull Requests, ESLint and Prettier. TypeScript support is already built into VS Code.
 
 ## Apply this package
@@ -61,7 +61,7 @@ git status --short
 git diff
 git add .gitignore .editorconfig eslint.config.mjs .prettierrc.json .vscode .github/workflows/ci.yml package.json package-lock.json tsconfig.json tsconfig.test.json src tests docs/development.md docs/data-schema.md
 git diff --cached --stat
-git commit -m "Establish BOM Alerts Extended project foundation"
+git commit -m "Establish BOM Alerts Companion project foundation"
 git push -u origin feature/project-foundation
 ```
 
@@ -69,7 +69,7 @@ Open a pull request into `main` and check the Foundation checks workflow. If the
 
 ## Suggested README introduction
 
-**BOM Alerts Extended for Home Assistant** is an independent companion to the Bureau of Meteorology integration, providing GUI-configurable warning notifications, automations and dashboard cards. It is not an official Bureau of Meteorology product or a replacement integration. Native Home Assistant dashboards are the primary target; Bubble Card and other custom layouts are optional compatibility targets.
+**BOM Alerts Companion for Home Assistant** is an independent companion to the Bureau of Meteorology integration, providing GUI-configurable warning notifications, automations and dashboard cards. It is not an official Bureau of Meteorology product or a replacement integration. Native Home Assistant dashboards are the primary target; Bubble Card and other custom layouts are optional compatibility targets.
 
 ## Next feature
 

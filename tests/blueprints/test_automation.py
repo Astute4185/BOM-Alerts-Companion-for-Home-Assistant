@@ -16,7 +16,7 @@ from test_notification import BlueprintLoader, ENV as NOTIFICATION_ENV, evaluate
 
 ROOT = Path(__file__).resolve().parents[2]
 BLUEPRINT = yaml.load(
-    (ROOT / "blueprints/automation/bom-warning-notifications.yaml").read_text(encoding="utf-8"),
+    (ROOT / "blueprints/automation/BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml").read_text(encoding="utf-8"),
     Loader=BlueprintLoader,
 )
 class SandboxNativeEnvironment(ImmutableSandboxedEnvironment, NativeEnvironment):
