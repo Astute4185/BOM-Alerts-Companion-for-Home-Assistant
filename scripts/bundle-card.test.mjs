@@ -11,7 +11,11 @@ test("single-file build registers the card and editor without a global loader", 
   };
   globalThis.window = { customCards: [] };
   try {
-    assert.deepEqual(readdirSync("dist"), ["bom-alerts-card.js"]);
+    const manifest = JSON.parse(readFileSync("hacs.json", "utf8"));
+    assert.equal(manifest.filename, "bom-alerts-card.js");
+    assert.equal(manifest.hide_default_branch, true);
+    assert.equal(manifest.country, "AU");
+    assert.deepEqual(readdirSync("dist"), [manifest.filename]);
     const source = readFileSync("dist/bom-alerts-card.js", "utf8");
     assert.doesNotMatch(source, /^\s*import\s/m);
     const { BomAlertsCard, BUILD_ID } = await import("../dist/bom-alerts-card.js");
