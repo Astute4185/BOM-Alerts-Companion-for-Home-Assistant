@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Warning graphics smoke tests</title>
+    <style>
+      body {
+        font: 16px system-ui;
+        max-width: 350px;
+        margin: 20px auto;
+      }
+      ha-card {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Graphics smoke tests</h1>
+    <pre id="result">Running…</pre>
+    <main id="sandbox"></main>
+    <script type="module">
+      import { BomAlertsCard } from "../../dist/bom-alerts-card.js";
+      const result = document.querySelector("#result");
+      let passed = 0;
+      const check = (ok, message) => {
+        if (!ok) throw new Error(message);
+        passed++;
+      };
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const until = async (predicate) => {
+        for (let i = 0; i < 200; i++) {
+          if (predicate()) return;
+          await sleep(25);
+        }
+        throw new Error("Timed out waiting for graphic");
+      };
+      const media = "/media/local/bom_alerts_dev/";
+      const originalFetch = window.fetch.bind(window);
+      const requests = [];
+      const broken = new Set();
+      const resolutions = [];
+      let delayResolution;
+      window.fetch = async (url, options) => {
+        if (typeof url === "string" && url.startsWith(media)) {
+          const file = url.slice(media.length).split("?")[0];
+          requests.push(file);
+          if (broken.has(file)) return new Response("missing", { status: 404 });
+          return originalFetch(`../../dev/warning-harness/media/bom_alerts_dev/${file}`, options);
+        }
+        return originalFetch(url, options);
+      };
+      const callWS = async (message) => {
+        resolutions.push(message);
+        if (delayResolution) await delayResolution;
+        const url = message.media_content_id.replace("media-source://media_source/", "/media/");
+        return { url: `${url}?authSig=synthetic`, mime_type: "image/png" };
+      };
+      const frame = (sequence, filename = `frame${sequence}.png`) => ({
+        sequence,
+        url: media + filename,
+        content_type: "image/png",
+        title: `Frame ${sequence}`,
+        caption: `Caption ${sequence}`,
+        alt_text: `Synthetic graphic ${sequence}`,
+      });
+      const warning = (id, images) => ({
+        id,
+        title: `TEST ${id}`,
+        summary: "Synthetic summary",
+        details: "Synthetic details",
+        safety_advice: "Synthetic safety",
+        images,
+      });
+      const entity = "sensor.bom_alerts_dev_warnings";
+      const card = document.createElement("bom-alerts-card");
+      document.querySelector("#sandbox").append(card);
+      const config = { entity, mode: "detailed" };
+      const show = (warnings, state = String(warnings.length)) => {
+        card.hass = { states: { [entity]: { state, attributes: { warnings } } }, callWS };
+      };
+      const galleries = () => [...card.shadowRoot.querySelectorAll("bom-alerts-image-gallery")];
+      const gallery = (i = 0) => galleries()[i].shadowRoot;
+      const graphic = (i = 0) => gallery(i).querySelector(".frame img");
+      const waitGraphic = async (sequence, i = 0) =>
+        until(
+          () => graphic(i)?.alt === `Synthetic graphic ${sequence}` && graphic(i)?.naturalWidth > 0,
+        );
+      const press = (label, i = 0) =>
+        [...gallery(i).querySelectorAll("button")].find((b) => b.textContent === label).click();
+      try {
+        const frames = [frame(1), frame(2), frame(3)];
+        card.setConfig(config);
+        show([warning("A", frames)]);
+        await waitGraphic(1);
+        check(requests.length === 1, "only current image requested");
+        check(
+          resolutions[0].type === "media_source/resolve_media" &&
+            resolutions[0].media_content_id.endsWith("frame1.png"),
+          "authenticated media ID",
+        );
+        check(
+          gallery().querySelector("figcaption").textContent.includes("Caption 1"),
+          "caption and title",
+        );
+        check(
+          gallery().querySelector(".position").textContent === "Image 1 of 3 · Source 1",
+          "source position",
+        );
+        check(graphic().getBoundingClientRect().width <= 350, "responsive image");
+        press("Next");
+        await waitGraphic(2);
+        check(gallery().querySelector(".position").textContent.includes("Source 2"), "next frame");
+        press("Previous");
+        await waitGraphic(1);
+        press("Previous");
+        await waitGraphic(3);
+        check(
+          gallery().querySelector(".position").textContent.includes("Source 3"),
+          "wrap backwards",
+        );
+        gallery().querySelector(".enlarge").click();
+        check(
+          gallery().querySelector("dialog").open &&
+            gallery().querySelector("dialog img").src === graphic().src,
+          "full-size viewing uses same loaded image",
+        );
+        press("Close image");
+        check(!gallery().querySelector("dialog").open, "close full-size dialog");
+        const firstGallery = galleries()[0];
+        const count = requests.length;
+        show([{ ...warning("A", frames), summary: "Revised" }, warning("B", frames)]);
+        await waitGraphic(1, 1);
+        check(
+          galleries()[0] === firstGallery && graphic().alt.endsWith("3"),
+          "same-ID selection retained",
+        );
+        check(requests.length === count + 1, "unchanged gallery not fetched again");
+        press("Next", 1);
+        await waitGraphic(2, 1);
+        check(graphic().alt.endsWith("3"), "independent gallery navigation");
+        show([warning("A", [frame(1), frame(3)])]);
+        await waitGraphic(3);
+        check(
+          gallery().querySelector(".position").textContent === "Image 2 of 2 · Source 3",
+          "middle gap preserves source number",
+        );
+        show([warning("A", [frame(2)])]);
+        await waitGraphic(2);
+        check(
+          gallery().querySelector(".controls").hidden,
+          "single graphic has no carousel controls",
+        );
+        show([warning("A", frames)]);
+        await waitGraphic(2);
+        check(
+          gallery().querySelector(".position").textContent === "Image 2 of 3 · Source 2",
+          "recovery preserves selected sequence",
+        );
+        card.setConfig({ ...config, mode: "summary" });
+        await waitGraphic(1);
+        check(gallery().querySelector(".controls").hidden, "summary primary default");
+        show([warning("A", [frame(2), frame(3)])]);
+        await waitGraphic(2);
+        check(graphic().alt.endsWith("2"), "first available primary image");
+        card.setConfig({ ...config, mode: "compact" });
+        check(!galleries().length, "compact never renders graphics");
+        card.setConfig({ ...config, show_images: false });
+        check(!galleries().length, "graphics disabled");
+        show([warning("A", frames)]);
+        card.setConfig({
+          ...config,
+          show_image_captions: false,
+          allow_full_size: false,
+          show_image_controls: false,
+        });
+        await waitGraphic(1);
+        check(
+          !gallery().querySelector("figcaption").textContent &&
+            !gallery().querySelector(".enlarge"),
+          "optional presentation controls",
+        );
+        check(
+          [...gallery().querySelectorAll(".controls button")].every((b) => b.hidden),
+          "hide navigation buttons",
+        );
+        gallery()
+          .querySelector(".frame")
+          .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        await waitGraphic(2);
+        check(graphic().alt.endsWith("2"), "keyboard navigation without buttons");
+        const touchFrame = gallery().querySelector(".frame");
+        const touch = (x, y) =>
+          new Touch({ identifier: 1, target: touchFrame, clientX: x, clientY: y });
+        touchFrame.dispatchEvent(new TouchEvent("touchstart", { touches: [touch(150, 40)] }));
+        touchFrame.dispatchEvent(new TouchEvent("touchend", { changedTouches: [touch(40, 44)] }));
+        await waitGraphic(3);
+        check(graphic().alt.endsWith("3"), "horizontal swipe navigation");
+        broken.add("frame1.png");
+        card.setConfig(config);
+        await waitGraphic(2);
+        check(
+          gallery().querySelector(".status").textContent.includes("Some"),
+          "failed image skipped",
+        );
+        broken.add("frame2.png");
+        broken.add("frame3.png");
+        show([warning("A", [frame(1), frame(3)])]);
+        await until(
+          () => gallery().querySelector(".status").textContent === "Warning graphics unavailable",
+        );
+        check(
+          card.shadowRoot.querySelector("article").textContent.includes("Synthetic summary"),
+          "all failed retain warning text",
+        );
+        broken.clear();
+        press("Retry graphics");
+        await waitGraphic(1);
+        check(graphic().naturalWidth > 0, "retry recovers graphics");
+        show([warning("A", [frame(1, "a4ff59e3d24690c2.png")])]);
+        await waitGraphic(1);
+        const oldSrc = graphic().src;
+        show([warning("A", [frame(1, "c113f749959ca630.png")])]);
+        await waitGraphic(1);
+        check(graphic().src !== oldSrc, "same-sequence revised URL loads replacement");
+        card.setConfig({ ...config, slideshow: true, slideshow_interval: 2 });
+        show([warning("A", frames)]);
+        await waitGraphic(1);
+        if (gallery().querySelector(".controls button:last-child").textContent === "Play slideshow")
+          press("Play slideshow");
+        await waitGraphic(2);
+        check(graphic().alt.endsWith("2"), "automatic slideshow advances");
+        press("Next");
+        await waitGraphic(3);
+        await sleep(2200);
+        check(graphic().alt.endsWith("3"), "manual interaction pauses slideshow");
+        press("Play slideshow");
+        show([], "unavailable");
+        await sleep(50);
+        const afterRemoval = requests.length;
+        await sleep(2200);
+        check(
+          !galleries().length && requests.length === afterRemoval,
+          "unavailability removes gallery and stops timer",
+        );
+        show([warning("A", frames)]);
+        await waitGraphic(1);
+        card.remove();
+        await sleep(50);
+        const disconnected = requests.length;
+        await sleep(2200);
+        check(requests.length === disconnected, "disconnected card stops timer");
+        document.querySelector("#sandbox").append(card);
+        show([]);
+        let release;
+        delayResolution = new Promise((resolve) => {
+          release = resolve;
+        });
+        show([warning("A", frames)]);
+        show([]);
+        await sleep(50);
+        const beforeRelease = requests.length;
+        release();
+        delayResolution = undefined;
+        await sleep(100);
+        check(
+          requests.length === beforeRelease && !galleries().length,
+          "late resolver completion cannot fetch after clear",
+        );
+        const originalMatchMedia = window.matchMedia;
+        window.matchMedia = (query) => ({ matches: query.includes("prefers-reduced-motion") });
+        card.setConfig({ ...config, slideshow: true, slideshow_interval: 2 });
+        show([warning("A", frames)]);
+        await waitGraphic(1);
+        check(
+          gallery().querySelector(".controls button:last-child").textContent === "Play slideshow",
+          "reduced motion starts paused",
+        );
+        window.matchMedia = originalMatchMedia;
+        show([]);
+        const editor = BomAlertsCard.getConfigElement();
+        editor.setConfig(config);
+        document.querySelector("#sandbox").append(editor);
+        let changed;
+        editor.addEventListener("config-changed", (e) => (changed = e.detail.config));
+        const er = editor.shadowRoot;
+        er.querySelector("#slideshow").click();
+        check(changed.slideshow === true, "editor slideshow switch");
+        const interval = er.querySelector("#slideshow_interval");
+        interval.value = "10";
+        interval.dispatchEvent(new Event("change"));
+        check(changed.slideshow_interval === 10, "numeric editor interval");
+        er.querySelector("#image_presentation").value = "carousel";
+        er.querySelector("#image_presentation").dispatchEvent(new Event("change"));
+        check(changed.image_presentation === "carousel", "editor image mode");
+        result.textContent = `PASS: ${passed} graphics checks`;
+        result.dataset.status = "passed";
+      } catch (error) {
+        result.textContent = `FAIL after ${passed} checks: ${error.message}`;
+        result.dataset.status = "failed";
+      }
+    </script>
+  </body>
+</html>

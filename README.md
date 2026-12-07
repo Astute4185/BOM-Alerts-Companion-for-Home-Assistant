@@ -4,7 +4,7 @@ An independent companion to the Bureau of Meteorology (BOM) integration for Home
 
 The project extends the existing warning sensor with configurable notifications, automation and interactive dashboard cards. It does not replace the BOM integration or make additional requests to BOM.
 
-> **Development status:** Notification blueprints are implemented and undergoing runtime validation. Compact, summary and detailed dashboard modes are available for development testing; graphics, river-height tables and HACS distribution are planned.
+> **Development status:** Notification blueprints are implemented and undergoing runtime validation. Compact, summary and detailed dashboard modes are available for development testing; warning graphics are implemented for development testing; river-height tables and HACS distribution are planned.
 
 ## Project components
 
@@ -65,7 +65,8 @@ Native Home Assistant support comes first. Bubble Card will not be a required de
 | v0.2–v0.3 | Notification script and automation | Implemented; runtime validation in progress |
 | Development milestone | Synthetic warning test harness | Available for testing |
 | v0.4–v0.5 | Dashboard card, visual editor and detailed warning presentation | Implemented; runtime validation in progress |
-| v0.6–v0.7 | Warning graphics and flood observations | Planned |
+| v0.6 | Warning graphics, carousel and slideshow | Implemented; runtime validation pending |
+| v0.7 | Flood observations | Planned |
 | v0.8–v0.9 | Native and custom layout compatibility; end-to-end validation | Planned |
 | v1.0 | Public release and planned HACS card distribution | Planned |
 

@@ -40,6 +40,9 @@ Replace only the existing `bom_alerts_dev.yaml` package, validate configuration 
 
 Install the v0.5 card using [dashboard-card.md](../../docs/dashboard-card.md), add a Detailed card with the development sensor, and reuse the existing scenario selector. For a fresh baseline select Clear warnings, then New flood warning. Test collapse/expand, independent warnings, content switches, missing fields and unavailable recovery. No new automation or media installation is needed for text-only card testing.
 
+
+For v0.6 use the same package and all five existing synthetic PNG fixtures. Set the card to Detailed or Summary, enable warning graphics, and test Heatwave with graphics, Single heatwave graphic, First graphic missing, Middle graphic missing, Heatwave hashed graphic, Heatwave changed graphic, Restore flood and heatwave, Sensor unavailable and Clear warnings. Summary defaults to the first available image; Detailed defaults to a carousel. Use the Media browser to verify actual protected file access before troubleshooting the card. The dropdown scenarios for missing positions simulate upstream omissions, not HTTP failures. With DEV notifications disabled, temporarily rename only a synthetic fixture to exercise a download failure, restore it and press Retry graphics. No additional development package or notification blueprint is needed for this increment.
+
 ## 3. Set up the development dashboard
 
 Create a **new** dashboard under Settings > Dashboards, name it BOM Alerts Development, and set its URL to `bom-alerts-dev`. Restrict the dashboard to appropriate test users if needed. Open the new dashboard, select Edit dashboard (take control if prompted), then the menu > Raw configuration editor. Replace the contents of this NEW dashboard only with `dashboard.yaml`. Save and exit editing.

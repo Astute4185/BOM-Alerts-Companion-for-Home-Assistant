@@ -1,8 +1,11 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "outDir": "dist",
-    "declaration": false
+    "outDir": ".build",
+    "declaration": false,
+    "module": "AMD",
+    "moduleResolution": "Node",
+    "outFile": ".build/card-modules.js"
   },
   "include": ["src/bom-alerts-card.ts"]
 }

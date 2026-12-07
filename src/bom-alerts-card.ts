@@ -10,6 +10,8 @@ import {
   type HassState,
 } from "./card-model.js";
 import "./editor.js";
+import "./image-gallery.js";
+import type { WarningImageGallery } from "./image-gallery.js";
 
 const styles = `
   :host { display: block; min-width: 0; }
@@ -118,6 +120,7 @@ export class BomAlertsCard extends HTMLElement {
   private currentHass?: CardHass;
   private renderedEntity: HassState | undefined;
   private root = this.attachShadow({ mode: "open" });
+  private galleries = new Map<string, WarningImageGallery>();
 
   static getConfigElement(): HTMLElement {
     return document.createElement(`${CARD_TYPE}-editor`);
@@ -130,6 +133,7 @@ export class BomAlertsCard extends HTMLElement {
 
   setConfig(input: Record<string, unknown>): void {
     this.config = normalizeCardConfig(input);
+    this.galleries.clear();
     this.render();
   }
 
@@ -196,6 +200,7 @@ export class BomAlertsCard extends HTMLElement {
       status.className = "status";
       card.append(status);
     }
+    const nextGalleries = new Map<string, WarningImageGallery>();
     for (const warning of view.warnings) {
       const row = element("article");
       row.dataset.warningId = warning.id;
@@ -212,6 +217,14 @@ export class BomAlertsCard extends HTMLElement {
       if (this.config.mode === "detailed") {
         renderDetailed(row, warning, this.config, expansion.get(warning.id) ?? true);
       }
+      if (this.config.mode !== "compact" && this.config.show_images && warning.images.length) {
+        const gallery =
+          this.galleries.get(warning.id) ??
+          (document.createElement("bom-alerts-image-gallery") as WarningImageGallery);
+        gallery.setData(warning.images, this.config, this.currentHass);
+        nextGalleries.set(warning.id, gallery);
+        row.append(gallery);
+      }
       card.append(row);
     }
     if (this.config.navigation_path) {
@@ -219,6 +232,7 @@ export class BomAlertsCard extends HTMLElement {
       link.href = this.config.navigation_path;
       card.append(link);
     }
+    this.galleries = nextGalleries;
     this.root.replaceChildren(style, card);
   }
 }

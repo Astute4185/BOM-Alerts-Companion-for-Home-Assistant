@@ -1,5 +1,8 @@
 import { classifyWarningState, type WarningState } from "./warning-state.js";
 
+import { warningImages, type MediaHass } from "./warning-images.js";
+import type { WarningImage } from "./types.js";
+
 export const CARD_TYPE = "bom-alerts-card";
 export type CardMode = "compact" | "summary" | "detailed";
 
@@ -11,6 +14,16 @@ export const DETAIL_OPTIONS = [
   ["show_timestamps", "Show timing and validity"],
 ] as const;
 
+export const GRAPHIC_OPTIONS = [
+  ["show_images", "Show warning graphics"],
+  ["slideshow", "Automatic slideshow"],
+  ["show_image_captions", "Show image captions"],
+  ["allow_full_size", "Allow full-size viewing"],
+  ["show_image_controls", "Show previous/next buttons"],
+] as const;
+
+export type ImagePresentation = "auto" | "primary" | "carousel";
+
 export interface CardConfig {
   type: string;
   entity: string;
@@ -21,6 +34,13 @@ export interface CardConfig {
   show_details: boolean;
   show_safety_advice: boolean;
   show_timestamps: boolean;
+  show_images: boolean;
+  image_presentation: ImagePresentation;
+  slideshow: boolean;
+  slideshow_interval: number;
+  show_image_captions: boolean;
+  allow_full_size: boolean;
+  show_image_controls: boolean;
   [key: string]: unknown;
 }
 
@@ -30,7 +50,7 @@ export interface HassState {
   attributes: Record<string, unknown>;
 }
 
-export interface CardHass {
+export interface CardHass extends MediaHass {
   states: Record<string, HassState | undefined>;
 }
 
@@ -54,6 +74,7 @@ export interface CardWarning {
   warningNumber: number | undefined;
   warningUrl: string;
   referenceLinks: CardLink[];
+  images: WarningImage[];
 }
 
 export interface CardView {
@@ -86,10 +107,27 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
   if (!validNavigation(navigationPath)) {
     throw new Error("Enter a local dashboard path or popup fragment.");
   }
-  for (const [key] of DETAIL_OPTIONS) {
+  for (const [key] of [...DETAIL_OPTIONS, ...GRAPHIC_OPTIONS]) {
     if (input[key] !== undefined && typeof input[key] !== "boolean") {
       throw new Error(`${key} must be true or false.`);
     }
+  }
+  const imagePresentation = input.image_presentation ?? "auto";
+  const interval = input.slideshow_interval ?? 5;
+  if (
+    imagePresentation !== "auto" &&
+    imagePresentation !== "primary" &&
+    imagePresentation !== "carousel"
+  ) {
+    throw new Error("Select automatic, primary or carousel image presentation.");
+  }
+  if (
+    typeof interval !== "number" ||
+    !Number.isInteger(interval) ||
+    interval < 2 ||
+    interval > 60
+  ) {
+    throw new Error("Slideshow interval must be an integer from 2 to 60 seconds.");
   }
   return {
     ...input,
@@ -102,6 +140,13 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
     show_details: input.show_details !== false,
     show_safety_advice: input.show_safety_advice !== false,
     show_timestamps: input.show_timestamps !== false,
+    show_images: input.show_images !== false,
+    image_presentation: imagePresentation,
+    slideshow: input.slideshow === true,
+    slideshow_interval: interval,
+    show_image_captions: input.show_image_captions !== false,
+    allow_full_size: input.allow_full_size !== false,
+    show_image_controls: input.show_image_controls !== false,
   };
 }
 
@@ -180,6 +225,7 @@ export function cardView(entity?: HassState): CardView {
           : undefined,
       warningUrl: safeWarningUrl(warning.warning_url),
       referenceLinks: referenceLinks(warning.reference_links),
+      images: warningImages(warning.images),
     });
   }
   return { status, warnings };
