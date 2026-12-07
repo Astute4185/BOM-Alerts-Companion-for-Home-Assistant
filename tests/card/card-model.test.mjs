@@ -7,6 +7,7 @@ import {
   normalizeCardConfig,
   safeWarningUrl,
   DETAIL_OPTIONS,
+  timingVisibility,
   validNavigation,
   warningSensorOptions,
 } from "../../.build/card-model.js";
@@ -226,4 +227,61 @@ test("only absolute credential-free HTTPS bulletin links are retained", () => {
     source.reference_links[0],
     { title: "Second", url: "https://example.invalid/second" },
   ]);
+});
+
+test("date controls preserve existing mode defaults and legacy timing settings", () => {
+  const timing = (config) => timingVisibility(normalizeCardConfig(config));
+  assert.deepEqual(timing({ mode: "summary" }), { show_issue_time: true, show_expiry_time: false });
+  assert.deepEqual(timing({ mode: "detailed" }), { show_issue_time: true, show_expiry_time: true });
+  assert.deepEqual(timing({ mode: "detailed", show_timestamps: false }), {
+    show_issue_time: false,
+    show_expiry_time: false,
+  });
+  assert.deepEqual(timing({ mode: "summary", show_timestamps: false }), {
+    show_issue_time: true,
+    show_expiry_time: false,
+  });
+  assert.equal(normalizeCardConfig({ show_timestamps: false }).show_validity, false);
+  const config = normalizeCardConfig({ mode: "summary" });
+  assert.deepEqual(timing({ ...config, mode: "detailed" }), {
+    show_issue_time: true,
+    show_expiry_time: true,
+  });
+});
+
+test("explicit date and validity switches are independent in both modes", () => {
+  for (const mode of ["summary", "detailed"]) {
+    for (const issued of [true, false]) {
+      for (const expiry of [true, false]) {
+        const config = normalizeCardConfig({
+          mode,
+          show_timestamps: false,
+          show_issue_time: issued,
+          show_expiry_time: expiry,
+          show_validity: true,
+        });
+        assert.deepEqual(timingVisibility(config), {
+          show_issue_time: issued,
+          show_expiry_time: expiry,
+        });
+        assert.equal(config.show_validity, true);
+      }
+    }
+  }
+});
+
+test("new date and safety configuration accepts only booleans and preserves safety defaults", () => {
+  const defaults = normalizeCardConfig({});
+  assert.equal(defaults.show_safety_advice, true);
+  assert.equal(defaults.collapse_safety_advice, false);
+  assert.equal(normalizeCardConfig({ collapse_safety_advice: true }).collapse_safety_advice, true);
+  for (const key of [
+    "show_issue_time",
+    "show_expiry_time",
+    "show_validity",
+    "show_timestamps",
+    "collapse_safety_advice",
+  ]) {
+    assert.throws(() => normalizeCardConfig({ [key]: "false" }), /must be true or false/);
+  }
 });

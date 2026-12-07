@@ -217,7 +217,7 @@
         mode.value = "detailed";
         mode.dispatchEvent(new Event("change"));
         check(
-          changed.mode === "detailed" && !editor.shadowRoot.querySelector("fieldset").hidden,
+          changed.mode === "detailed" && !editor.shadowRoot.querySelector("#detail-options").hidden,
           "detailed editor options",
         );
         const safety = editor.shadowRoot.querySelector("#show_safety_advice");
@@ -233,8 +233,387 @@
         updatedMode.value = "compact";
         updatedMode.dispatchEvent(new Event("change"));
         check(
-          editor.shadowRoot.querySelector("fieldset").hidden,
+          editor.shadowRoot.querySelector("#detail-options").hidden,
           "detailed controls hidden in compact editor",
+        );
+        // Structured flood observations: use canonical data and preserve source order.
+        card.setConfig({ ...config, mode: "detailed" });
+        const flood = await fixture("flood-warning");
+        show(flood);
+        const table = () => root.querySelector(".river-heights table");
+        const cells = () =>
+          Array.from(table().querySelectorAll("tbody tr"), (tr) =>
+            Array.from(tr.cells, (cell) => cell.textContent),
+          );
+        check(
+          Array.from(table().querySelectorAll("thead th"), (th) => th.textContent).join("|") ===
+            "Location|Height|Tendency|Observed",
+          "river-height table column headings",
+        );
+        check(
+          JSON.stringify(cells()) ===
+            JSON.stringify([
+              ["Example Gauge A", "4.85 m", "↑ Rising", "7:15 am"],
+              ["Example Gauge B", "-0.15 m", "—", "—"],
+            ]),
+          "source row order, signed heights, tendency and missing observations",
+        );
+        check(
+          table().querySelectorAll('th[scope="col"]').length === 4 &&
+            table().querySelectorAll('th[scope="row"]').length === 2 &&
+            table().querySelectorAll('td[aria-label="Not provided"]').length === 2,
+          "accessible table semantics",
+        );
+        const scroll = root.querySelector(".river-scroll");
+        check(
+          scroll.scrollWidth > scroll.clientWidth &&
+            root.querySelector("ha-card").scrollWidth <= 181 &&
+            scroll.tabIndex === 0,
+          "narrow cards scroll inside the table only",
+        );
+        card.style.width = "350px";
+        check(
+          root.querySelector("ha-card").scrollWidth <= 351 &&
+            scroll.scrollWidth <= scroll.clientWidth + 1,
+          "normal mobile width fits all columns",
+        );
+        const update = structuredClone(flood);
+        update.attributes.warnings[0].river_heights = [
+          { location: "<img src=x onerror=alert(1)>", height: 0, unit: "m", tendency: "falling" },
+          null,
+          {
+            location: "Steady gauge",
+            height: 5.15,
+            unit: "m",
+            tendency: "steady",
+            observation_time: "8:00 am Tuesday",
+          },
+          { location: "Invalid gauge", height: "4.5", unit: "m" },
+        ];
+        show(update);
+        check(
+          cells().length === 2 &&
+            cells()[0][1] === "0 m" &&
+            cells()[0][2] === "↓ Falling" &&
+            cells()[1][1] === "5.15 m" &&
+            cells()[1][2] === "→ Steady" &&
+            cells()[1][3] === "8:00 am Tuesday",
+          "same-ID observations update; invalid rows omitted",
+        );
+        check(
+          cells()[0][0].startsWith("<img") && !table().querySelector("img"),
+          "gauge text is not HTML",
+        );
+        const other = structuredClone(update.attributes.warnings[0]);
+        other.id = "TEST_SECOND_FLOOD";
+        other.river_heights = [{ location: "Independent gauge", height: 1, unit: "m" }];
+        show({
+          ...update,
+          state: "2",
+          attributes: { warnings: [update.attributes.warnings[0], other] },
+        });
+        check(
+          root.querySelectorAll("article .river-heights table").length === 2 &&
+            root.querySelectorAll("article table")[1].textContent.includes("Independent gauge"),
+          "independent tables for separate warnings",
+        );
+        card.setConfig({ ...config, mode: "detailed", show_river_heights: false });
+        check(!table() && root.querySelectorAll("article").length === 2, "table visibility toggle");
+        for (const presentation of ["compact", "summary"]) {
+          card.setConfig({ ...config, mode: presentation });
+          check(!table(), `no river table in ${presentation} mode`);
+        }
+        card.setConfig({ ...config, mode: "detailed" });
+        show(await fixture("enrichment-unavailable"));
+        check(
+          !table() && root.querySelector("article"),
+          "missing observations do not hide warning",
+        );
+        const invalid = structuredClone(flood);
+        invalid.attributes.warnings[0].river_heights = [{ location: "Invalid" }];
+        show(invalid);
+        check(!table() && root.querySelector("article"), "all-invalid observations omit table");
+        show(flood);
+        check(!!table(), "observations recover");
+        show(await fixture("unavailable"));
+        check(!table(), "unavailable removes table");
+        show(flood);
+        show(await fixture("no-warnings"));
+        check(!table(), "clear removes table");
+        editor.setConfig({ ...config, mode: "detailed" });
+        const riverToggle = editor.shadowRoot.querySelector("#show_river_heights");
+        check(riverToggle.checked, "editor defaults river heights on");
+        riverToggle.click();
+        check(changed.show_river_heights === false, "editor emits river-height visibility change");
+        editor.setConfig(changed);
+        check(
+          !editor.shadowRoot.querySelector("#show_river_heights").checked,
+          "editor restores visibility setting",
+        );
+        // Badge, native visibility lifecycle and header interactions.
+        card.style.width = "180px";
+        card.setConfig({ ...config, mode: "badge", tap_action: "navigate" });
+        show(await fixture("multiple-warnings"));
+        check(
+          root.querySelector(".badge-card .count").textContent === "2" &&
+            !root.querySelector("article, bom-alerts-image-gallery, table"),
+          "badge displays count only",
+        );
+        show(await fixture("heatwave-warning"));
+        check(
+          !root.querySelector("bom-alerts-image-gallery") && !root.querySelector("article"),
+          "badge does not create image galleries even when graphics exist",
+        );
+        show(await fixture("multiple-warnings"));
+        check(
+          card.getCardSize() === 1 &&
+            card.getGridOptions().columns === 4 &&
+            root.querySelector("ha-card").scrollWidth <= 181,
+          "compact badge dimensions",
+        );
+        check(
+          root.querySelectorAll("a").length === 1 &&
+            root.querySelector("header a").getAttribute("href") === "#warnings",
+          "header navigation replaces footer link",
+        );
+        location.hash = "";
+        root.querySelector("header a").click();
+        check(location.hash === "#warnings", "badge header opens popup fragment");
+        card.setConfig({ ...config, mode: "badge", show_warning_count: false });
+        check(
+          !root.querySelector(".count") &&
+            root.querySelector(".badge-status").textContent === "Active warnings",
+          "hidden count retains active status",
+        );
+        show(await fixture("unavailable"));
+        check(
+          root.querySelector(".status").textContent === "Warning data unavailable" &&
+            root.querySelector("header ha-icon").getAttribute("icon") ===
+              "mdi:alert-circle-outline",
+          "badge unavailable is explicit",
+        );
+        const visibility = [];
+        card.addEventListener("card-visibility-changed", (event) =>
+          visibility.push(event.detail.value),
+        );
+        card.setConfig({ ...config, mode: "badge", hide_when_clear: true });
+        show(await fixture("no-warnings"));
+        check(
+          card.hidden &&
+            getComputedStyle(card).display === "none" &&
+            card.connectedWhileHidden &&
+            visibility.at(-1) === false,
+          "validated clear hides card and emits visibility event",
+        );
+        card.preview = true;
+        check(!card.hidden && visibility.at(-1) === true, "editor preview remains visible");
+        card.editMode = false;
+        check(card.hidden, "leaving edit mode restores hidden state");
+        show(await fixture("unavailable"));
+        check(
+          !card.hidden && visibility.at(-1) === true,
+          "unavailable restores previously hidden card",
+        );
+        show({ state: "0", attributes: { warnings: null } });
+        check(
+          !card.hidden && root.querySelector(".status").textContent === "Warning data unavailable",
+          "malformed zero never hidden",
+        );
+        show(await fixture("no-warnings"));
+        show(flood);
+        check(
+          !card.hidden && root.querySelector(".count").textContent === "1",
+          "new warning restores hidden card",
+        );
+        check(
+          root.querySelector("header ha-icon").getAttribute("icon") === "mdi:home-flood",
+          "type-specific icon",
+        );
+        card.setConfig({
+          ...config,
+          mode: "detailed",
+          tap_action: "more-info",
+          active_icon: "mdi:bell",
+          accent_color: "#123456",
+        });
+        check(
+          root.querySelector("header ha-icon").getAttribute("icon") === "mdi:bell" &&
+            root.querySelector("ha-card").style.getPropertyValue("--bom-active-accent") ===
+              "#123456",
+          "custom active icon and colour",
+        );
+        let moreInfo;
+        card.addEventListener("hass-more-info", (event) => {
+          moreInfo = event.detail.entityId;
+        });
+        root.querySelector("header button").click();
+        check(
+          moreInfo === entity &&
+            root.querySelector("article details") &&
+            root.querySelector("article table"),
+          "header more-info does not wrap warning interactions",
+        );
+        check(
+          root.querySelector("article .warning-heading ha-icon").getAttribute("icon") ===
+            "mdi:home-flood",
+          "per-warning type icon",
+        );
+        card.setConfig({
+          ...config,
+          mode: "compact",
+          show_warning_count: false,
+          show_warning_icons: false,
+        });
+        check(
+          !root.querySelector(".count, article ha-icon") &&
+            root.querySelector("header ha-icon").getAttribute("icon") === "mdi:alert-outline",
+          "count and type icon switches",
+        );
+        editor.setConfig({ ...config, mode: "badge" });
+        check(
+          editor.shadowRoot.querySelector("#mode").value === "badge" &&
+            editor.shadowRoot.querySelector("#detail-options").hidden &&
+            editor.shadowRoot.querySelector("#graphic-options").hidden,
+          "badge editor hides detailed and graphics options",
+        );
+        const hideToggle = editor.shadowRoot.querySelector("#hide_when_clear");
+        hideToggle.click();
+        check(changed.hide_when_clear === true, "visibility editor event");
+        const tap = editor.shadowRoot.querySelector("#tap_action");
+        tap.value = "navigate";
+        tap.dispatchEvent(new Event("change"));
+        check(changed.tap_action === "navigate", "header action editor event");
+        const colour = editor.shadowRoot.querySelector("#accent_color");
+        colour.value = "red";
+        colour.dispatchEvent(new Event("change"));
+        check(changed.accent_color === "", "invalid colour rejected in editor");
+        colour.value = "#123456";
+        colour.dispatchEvent(new Event("change"));
+        check(changed.accent_color === "#123456", "valid accent saved");
+        editor.setConfig(changed);
+        check(
+          editor.shadowRoot.querySelector("#hide_when_clear").checked &&
+            editor.shadowRoot.querySelector("#tap_action").value === "navigate" &&
+            editor.shadowRoot.querySelector("#accent_color").value === "#123456",
+          "appearance settings persist",
+        );
+        // Independent dates and optional safety disclosure.
+        for (const presentation of ["summary", "detailed"]) {
+          for (const issued of [true, false]) {
+            for (const expiry of [true, false]) {
+              card.setConfig({
+                ...config,
+                mode: presentation,
+                show_issue_time: issued,
+                show_expiry_time: expiry,
+                show_validity: true,
+              });
+              show(flood);
+              check(
+                row().textContent.includes("Issued:") === issued &&
+                  row().textContent.includes("Expires:") === expiry,
+                `${presentation}: independent dates ${issued}/${expiry}`,
+              );
+            }
+          }
+        }
+        card.setConfig({ ...config, mode: "detailed", show_validity: false });
+        check(
+          row().textContent.includes("Issued:") &&
+            row().textContent.includes("Expires:") &&
+            !row().textContent.includes("Validity:") &&
+            !row().textContent.includes("Next update:"),
+          "validity independent of dates",
+        );
+        card.setConfig({ ...config, mode: "summary" });
+        check(
+          row().textContent.includes("Issued:") && !row().textContent.includes("Expires:"),
+          "legacy summary date defaults",
+        );
+        card.setConfig({ ...config, mode: "summary", show_expiry_time: true });
+        show(malformed);
+        check(!row().textContent.includes("Expires:"), "invalid expiry omitted in summary");
+        card.setConfig({ ...config, mode: "detailed", collapse_safety_advice: true });
+        show(flood);
+        const safetyPanel = () => row().querySelector("details.safety");
+        check(
+          !safetyPanel().open &&
+            safetyPanel().querySelector("summary").textContent === "Safety advice" &&
+            parseFloat(getComputedStyle(safetyPanel()).borderInlineStartWidth) === 3,
+          "collapsed safety retains callout border",
+        );
+        safetyPanel().querySelector("summary").click();
+        row().querySelector(".warning-details summary").click();
+        check(
+          safetyPanel().open && !row().querySelector(".warning-details").open,
+          "safety and details independently expandable",
+        );
+        const updatedSafety = structuredClone(flood);
+        updatedSafety.attributes.warnings[0].safety_advice = "TEST — updated safety advice";
+        show(updatedSafety);
+        check(
+          safetyPanel().open &&
+            !row().querySelector(".warning-details").open &&
+            safetyPanel().querySelector("p").textContent === "TEST — updated safety advice",
+          "both disclosure states survive update",
+        );
+        const anotherSafety = structuredClone(updatedSafety.attributes.warnings[0]);
+        anotherSafety.id = "TEST_SECOND_SAFETY";
+        show({
+          ...updatedSafety,
+          state: "2",
+          attributes: { warnings: [updatedSafety.attributes.warnings[0], anotherSafety] },
+        });
+        check(
+          safetyPanel().open && !root.querySelectorAll("details.safety")[1].open,
+          "independent safety disclosures per warning",
+        );
+        show(await fixture("no-warnings"));
+        show(flood);
+        check(!safetyPanel().open, "safety expansion resets after clear");
+        card.setConfig({
+          ...config,
+          mode: "detailed",
+          collapse_safety_advice: true,
+          show_safety_advice: false,
+        });
+        check(!row().querySelector(".safety"), "safety visibility overrides collapse option");
+        card.setConfig({ ...config, mode: "detailed", collapse_safety_advice: true });
+        show(await fixture("enrichment-unavailable"));
+        check(!row().querySelector(".safety"), "missing safety content omitted");
+        editor.setConfig({ ...config, mode: "summary" });
+        const timingRoot = editor.shadowRoot;
+        check(
+          !timingRoot.querySelector("#timing-options").hidden &&
+            timingRoot.querySelector("#show_issue_time").checked &&
+            !timingRoot.querySelector("#show_expiry_time").checked,
+          "summary editor date defaults",
+        );
+        const nextMode = timingRoot.querySelector("#mode");
+        nextMode.value = "detailed";
+        nextMode.dispatchEvent(new Event("change"));
+        check(
+          timingRoot.querySelector("#show_expiry_time").checked,
+          "detailed defaults update on mode switch",
+        );
+        timingRoot.querySelector("#show_issue_time").click();
+        timingRoot.querySelector("#collapse_safety_advice").click();
+        check(
+          changed.show_issue_time === false && changed.collapse_safety_advice === true,
+          "independent editor configuration events",
+        );
+        editor.setConfig(changed);
+        check(
+          !timingRoot.querySelector("#show_issue_time").checked &&
+            timingRoot.querySelector("#collapse_safety_advice").checked,
+          "new settings persist on editor reload",
+        );
+        const compactMode = timingRoot.querySelector("#mode");
+        compactMode.value = "compact";
+        compactMode.dispatchEvent(new Event("change"));
+        check(
+          timingRoot.querySelector("#timing-options").hidden,
+          "compact editor hides timing controls",
         );
         result.textContent = `PASS: ${passed} browser checks`;
         result.dataset.status = "passed";

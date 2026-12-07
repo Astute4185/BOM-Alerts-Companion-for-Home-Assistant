@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  APPEARANCE_OPTIONS,
+  cardHidden,
+  cardView,
+  normalizeCardConfig,
+  statusIcon,
+  warningIcon,
+} from "../../.build/card-model.js";
+
+const state = (state, warnings) => ({
+  entity_id: "sensor.dev_warnings",
+  state,
+  attributes: { warnings },
+});
+const warning = (type, id = type) => ({
+  id,
+  type,
+  title: "Synthetic warning",
+  warning_group_type: "major",
+});
+
+test("appearance defaults preserve existing mode, visibility and navigation", () => {
+  const config = normalizeCardConfig({ navigation_path: "#warnings" });
+  assert.equal(config.mode, "compact");
+  assert.equal(config.tap_action, "none");
+  assert.equal(config.navigation_path, "#warnings");
+  assert.equal(config.show_warning_count, true);
+  assert.equal(config.show_warning_icons, true);
+  assert.equal(config.hide_when_clear, false);
+  assert.equal(config.active_icon, "");
+  assert.equal(config.accent_color, "");
+  for (const [key] of APPEARANCE_OPTIONS) {
+    assert.throws(() => normalizeCardConfig({ [key]: "false" }));
+  }
+});
+
+test("badge and header actions are valid; unsupported actions are rejected", () => {
+  for (const tap_action of ["none", "navigate", "more-info"]) {
+    assert.equal(normalizeCardConfig({ mode: "badge", tap_action }).tap_action, tap_action);
+  }
+  assert.throws(() => normalizeCardConfig({ tap_action: "call-service" }));
+  assert.throws(() =>
+    normalizeCardConfig({ tap_action: "navigate", navigation_path: "//example.invalid" }),
+  );
+});
+
+test("custom appearance accepts only MDI icons and six-digit hex colours", () => {
+  const config = normalizeCardConfig({ active_icon: "mdi:bell", accent_color: "#12aBcD" });
+  assert.equal(config.active_icon, "mdi:bell");
+  assert.equal(config.accent_color, "#12aBcD");
+  for (const active_icon of ["http://example.invalid", "mdi:bad icon", "<svg>"]) {
+    assert.throws(() => normalizeCardConfig({ active_icon }));
+  }
+  for (const accent_color of [
+    "red",
+    "#fff",
+    "url(https://example.invalid)",
+    "#123456; color:red",
+  ]) {
+    assert.throws(() => normalizeCardConfig({ accent_color }));
+  }
+});
+
+test("hide when clear requires valid zero state and never hides unavailable or preview", () => {
+  const config = normalizeCardConfig({ hide_when_clear: true });
+  const clear = cardView(state("0", []));
+  assert.equal(cardHidden(clear, config, false), true);
+  assert.equal(cardHidden(clear, config, true), false);
+  assert.equal(cardHidden(clear, normalizeCardConfig({}), false), false);
+  for (const input of [
+    undefined,
+    state("unavailable", []),
+    state("0", null),
+    state("0", [warning("flood_watch")]),
+    state("1", [warning("flood_watch")]),
+  ]) {
+    assert.equal(cardHidden(cardView(input), config, false), false);
+  }
+});
+
+test("icons reflect source type without inferring severity", () => {
+  const icons = {
+    flood_watch: "mdi:home-flood",
+    flood_warning: "mdi:home-flood",
+    heatwave_warning: "mdi:thermometer-high",
+    severe_thunderstorm_warning: "mdi:weather-lightning",
+    tropical_cyclone_watch: "mdi:weather-hurricane",
+    tropical_cyclone_warning: "mdi:weather-hurricane",
+    fire_weather_warning: "mdi:fire",
+    unknown: "mdi:alert-outline",
+    "": "mdi:alert-outline",
+  };
+  for (const [type, icon] of Object.entries(icons)) assert.equal(warningIcon(type), icon);
+  const config = normalizeCardConfig({});
+  const flood = cardView(state("1", [warning("flood_watch")]));
+  assert.equal(statusIcon(flood, config), icons.flood_watch);
+  const mixed = cardView(state("2", [warning("flood_watch"), warning("heatwave_warning")]));
+  assert.equal(statusIcon(mixed, config), "mdi:alert-outline");
+  assert.equal(
+    statusIcon(flood, normalizeCardConfig({ show_warning_icons: false })),
+    "mdi:alert-outline",
+  );
+  const custom = normalizeCardConfig({ active_icon: "mdi:bell" });
+  assert.equal(statusIcon(flood, custom), "mdi:bell");
+  assert.equal(statusIcon(cardView(state("0", [])), custom), "mdi:check-circle-outline");
+  assert.equal(statusIcon(cardView(), custom), "mdi:alert-circle-outline");
+});
