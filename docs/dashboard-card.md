@@ -42,7 +42,7 @@ For the development harness select `sensor.bom_alerts_dev_warnings`. For your li
 | Warning sensor | Select explicitly if more than one candidate | Sensors with a warnings array or a warning-related ID; the selected entity stays selectable if unavailable. |
 | Presentation | Compact | Badge displays an icon and count (or status text); Compact displays full warning titles and count; Summary also displays the first available summary, weather situation or details and optional issue/expiry dates. Detailed shows independent bulletin fields, available metadata, safety advice, expandable details and safe links. |
 | Show warning count | On | Hide the numeric count; active Badge mode then displays Active warnings. |
-| Hide when no warnings are active | Off | Hide only a validated clear state; unavailable data and editor previews remain visible. |
+| Hide when no warnings are active | Off | Hide when a validated warning list contains no active warnings, including cancellation-only lists; unavailable data and editor previews remain visible. |
 | Show warning type icons | On | Type-specific header/row icons when recognised; unknown or mixed types use the generic alert icon. |
 | Active warning icon (optional) | Automatic | Overrides active header icon only; enter an MDI name, e.g. `mdi:bell`. |
 | Active warning accent (optional) | Theme warning colour | Six-digit hex colour, e.g. `#b7791f`; affects active icons and safety panel accent, not status text. |
@@ -65,7 +65,7 @@ For the development harness select `sensor.bom_alerts_dev_warnings`. For your li
 | Card title | BOM Warnings | Override with a location-specific heading if desired. |
 | Dashboard or popup link | Blank | With Navigate, the header is the link; other actions retain a separate View warnings link. |
 
-The card shows `No active warnings` only for a valid zero-count warning list. Missing entities, inconsistent counts, duplicate or invalid warning identities, and unavailable states show `Warning data unavailable`, not a false all-clear. Missing enrichment is not an error. Timestamps are formatted in the browser's local time zone; the warning lifecycle remains controlled by the source sensor, not expiry-time guesses.
+The card shows `No active warnings` only for a validated list with no active warnings after cancellation filtering. The raw sensor count must still match the original list. Explicit cancellation issue types, cancelled warning phases and exclusively `CAN` severity arrays are excluded, except that mixed cancellation severity codes retain the warning unless the issue type explicitly cancels it. Final flood warnings remain active unless explicitly cancelled. Missing entities, inconsistent counts, duplicate or invalid warning identities, and unavailable states show `Warning data unavailable`, not a false all-clear. Missing enrichment is not an error. Timestamps are formatted in the browser's local time zone; the warning lifecycle remains controlled by the source sensor, not expiry-time guesses.
 
 Examples (the GUI is preferred):
 

@@ -22,6 +22,9 @@ input_select:
       - Change flood safety advice
       - Heatwave hashed graphic
       - Heatwave changed graphic
+      - Cancelled heatwave only
+      - Partial heatwave cancellation
+      - Flood and cancelled heatwave
     icon: mdi:test-tube
 template:
   - triggers:
@@ -271,6 +274,23 @@ template:
                   - sequence: 1
                     url: /media/local/bom_alerts_dev/c113f749959ca630.png
                     content_type: image/png
+            Cancelled heatwave only:
+              - &cancelled_heatwave
+                <<: *heatwave_text
+                issue_type: Alert
+                phase: cancelled
+                severity_code:
+                  - CAN
+            Partial heatwave cancellation:
+              - <<: *heatwave_text
+                issue_type: Alert
+                phase: cancelled
+                severity_code:
+                  - CAN
+                  - SEV
+            Flood and cancelled heatwave:
+              - *id002
+              - *cancelled_heatwave
       - variables:
           warning_list: '{{ scenarios.get(scenario, []) }}'
     sensor:

@@ -311,8 +311,22 @@ actions:
                 and '/..' not in images[0].url
                 and images[0].get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] else 'no' -}}
         {%- endmacro -%}
+        {%- macro cancelled(item) -%}
+          {%- set issue = item.get('issue_type') -%}
+          {%- set phase = item.get('phase') -%}
+          {%- set severity = item.get('severity_code') -%}
+          {%- set codes = severity | select('string') | map('trim') | map('upper') | list
+                if severity is sequence and severity is not string and severity is not mapping else [] -%}
+          {%- set all_cancel = codes | length > 0 and codes | length == severity | length
+                and codes | reject('equalto', 'CAN') | list | length == 0 -%}
+          {%- set mixed_cancel = 'CAN' in codes and not all_cancel -%}
+          {{- 'yes' if (issue is string and issue | trim | lower == 'cancel')
+                or (not mixed_cancel and (all_cancel or (phase is string and phase | trim | lower == 'cancelled')))
+                else 'no' -}}
+        {%- endmacro -%}
         {%- macro allowed(item) -%}
-          {{- 'yes' if (not warning_types or item.get('type') in warning_types)
+          {{- 'yes' if cancelled(item) == 'no'
+                and (not warning_types or item.get('type') in warning_types)
                 and item.get('type') not in excluded_warning_types else 'no' -}}
         {%- endmacro -%}
         {%- macro text_changed(old, item, field) -%}

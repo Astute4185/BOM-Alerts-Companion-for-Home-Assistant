@@ -92,7 +92,10 @@ def evaluate(presentation="standard", inputs=None, **overrides):
                 context[key] = render(value, context)
         elif "if" in step:
             if render(step["if"][0]["value_template"], context):
-                raise ValueError(step["then"][0]["stop"])
+                stop = step["then"][0]
+                if stop.get("error"):
+                    raise ValueError(stop["stop"])
+                return calls
         elif "repeat" in step:
             repeat = step["repeat"]
             for item in render(repeat["for_each"], context):
@@ -302,6 +305,35 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(payload(test_mode=True, warning_event="clear"), {
             "message": "clear_notification", "data": {"tag": synthetic["tag"]},
         })
+
+    def test_cancelled_warning_direct_calls_are_suppressed(self):
+        for fields in (
+            {"issue_type": "Alert", "phase": "cancelled", "severity_code": ["CAN"]},
+            {"issue_type": " Cancel ", "severity_code": ["CAN", "SEV"]},
+            {"phase": " CANCELLED "},
+            {"issue_type": "Alert", "severity_code": [" can "]},
+        ):
+            item = {**warning("heatwave-warning"), **fields}
+            for event in ("new", "updated", "resolved"):
+                with self.subTest(fields=fields, event=event):
+                    self.assertEqual(evaluate(warning=item, warning_event=event), [])
+            self.assertEqual(payload(warning=item, warning_event="clear"), {
+                "message": "clear_notification",
+                "data": {"tag": payload(warning=warning("heatwave-warning"))["data"]["tag"]},
+            })
+
+    def test_partial_cancellation_and_final_warning_direct_calls(self):
+        for fields in (
+            {"issue_type": "Alert", "phase": "cancelled", "severity_code": ["CAN", "SEV"]},
+            {"issue_type": "Update", "phase": "cancelled", "severity_code": ["STR", "CAN", "GALE"]},
+            {"issue_type": "Update", "phase": "final", "severity_code": ["BLWMIN"]},
+            {"severity_code": ["CAN", None]},
+            {"severity_code": "CAN"},
+            {"severity_code": []},
+        ):
+            for event in ("new", "updated", "resolved"):
+                with self.subTest(fields=fields, event=event):
+                    self.assertEqual(len(evaluate(warning={**warning(), **fields}, warning_event=event)), 1)
 
     def test_resolved(self):
         result = payload(warning_event="resolved", warning=warning("heatwave-warning"))

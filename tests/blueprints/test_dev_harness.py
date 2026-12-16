@@ -117,6 +117,35 @@ class DevHarnessTests(unittest.TestCase):
             with self.subTest(before=before, after=after):
                 self.assertEqual(events(snapshot(before), snapshot(after), refresh_image=True), expected)
 
+    def test_cancellation_lifecycle_and_notification_dispatch(self):
+        clear = snapshot("Clear warnings")
+        active = snapshot("Resolve flood - keep heatwave")
+        cancelled = snapshot("Cancelled heatwave only")
+        partial = snapshot("Partial heatwave cancellation")
+        mixed = snapshot("Flood and cancelled heatwave")
+        heat = "TEST_HEAT_003"
+        flood = "TEST_FLOOD_001"
+        self.assertEqual(cancelled["state"], "1")
+        for resolved in (False, True):
+            with self.subTest(notify_resolved=resolved):
+                opts = {"notify_resolved": resolved}
+                self.assertEqual(events(clear, cancelled, **opts), [])
+                self.assertEqual(events(None, cancelled, startup=True, **opts), [])
+                self.assertEqual(events(cancelled, clear, **opts), [])
+                self.assertEqual(events(cancelled, cancelled, **opts), [])
+                self.assertEqual(events(clear, partial, **opts), [("new", heat)])
+                self.assertEqual(events(clear, mixed, **opts), [("new", flood)])
+                self.assertEqual(events(cancelled, active, **opts), [("new", heat)])
+                self.assertEqual(events(active, cancelled, replace_previous=False, **opts), [])
+                original_calls, _ = run(clear, active, **opts)
+                calls, extra = run(active, cancelled, **opts, additional_actions=[{"action": "light.turn_on"}])
+                self.assertEqual(extra, [])
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(calls[0]["warning_event"], "clear")
+                original = evaluate(**original_calls[0])[0][1]
+                cleared = evaluate(**calls[0])[0][1]
+                self.assertEqual(cleared, {"message": "clear_notification", "data": {"tag": original["data"]["tag"]}})
+
     def test_material_change_scenarios(self):
         flood, heat = "TEST_FLOOD_001", "TEST_HEAT_003"
         for before, after, expected in (

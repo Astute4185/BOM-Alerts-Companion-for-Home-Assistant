@@ -144,6 +144,26 @@ sequence:
   - if:
       - condition: template
         value_template: >-
+          {%- macro cancelled(item) -%}
+            {%- set issue = item.get('issue_type') -%}
+            {%- set phase = item.get('phase') -%}
+            {%- set severity = item.get('severity_code') -%}
+            {%- set codes = severity | select('string') | map('trim') | map('upper') | list
+                  if severity is sequence and severity is not string and severity is not mapping else [] -%}
+            {%- set all_cancel = codes | length > 0 and codes | length == severity | length
+                  and codes | reject('equalto', 'CAN') | list | length == 0 -%}
+            {%- set mixed_cancel = 'CAN' in codes and not all_cancel -%}
+            {{- 'yes' if (issue is string and issue | trim | lower == 'cancel')
+                  or (not mixed_cancel and (all_cancel or (phase is string and phase | trim | lower == 'cancelled')))
+                  else 'no' -}}
+          {%- endmacro -%}
+          {{ event_kind != 'clear' and cancelled(item) == 'yes' }}
+    then:
+      - stop: Cancelled warning suppressed.
+        error: false
+  - if:
+      - condition: template
+        value_template: >-
           {{ event_kind != 'clear' and (destination is not string or (destination and not destination is
              match('^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*(?:#[A-Za-z0-9_-]+)?$'))) }}
     then:
