@@ -76,7 +76,7 @@ jobs:
           for file in release-assets/*; do
             test -s "$file"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-assets
           path: release-assets/
