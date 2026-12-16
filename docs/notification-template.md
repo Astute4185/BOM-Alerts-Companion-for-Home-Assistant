@@ -130,3 +130,7 @@ Tests load the actual YAML with a safe `!input` loader, reject duplicate keys, r
 - [Companion media attachments](https://companion.home-assistant.io/docs/notifications/notification-attachments/)
 
 Upstream live-data permission and the missing production plan v2 remain outstanding. No production data contract change or backend integration modification is made here.
+
+### Cancellation guard
+
+Direct calls for cancelled warning records are stopped without delivery for new, updated or resolved events. The classification matches the monitor automation, including mixed severity handling. Explicit clear events remain permitted so existing tagged notifications can be removed. Synthetic test mode remains separate.
