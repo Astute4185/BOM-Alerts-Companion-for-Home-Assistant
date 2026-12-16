@@ -217,6 +217,39 @@ views:
                 entity_id: input_select.bom_alerts_dev_scenario
               data:
                 option: Heatwave changed graphic
+          - type: button
+            name: Cancelled heatwave only
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Cancelled heatwave only
+          - type: button
+            name: Partial heatwave cancellation
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Partial heatwave cancellation
+          - type: button
+            name: Flood and cancelled heatwave
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Flood and cancelled heatwave
       - type: markdown
         title: Current synthetic payload
         content: '{% if is_state(''sensor.bom_alerts_dev_warnings'', ''unavailable'') %}

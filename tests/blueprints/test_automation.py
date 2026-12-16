@@ -161,6 +161,36 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(events(self.one, self.empty, notify_resolved=True), [("resolved", self.id)])
         self.assertEqual(events(self.one, self.empty, replace_previous=False), [])
 
+    def test_explicit_cancellations_are_ineligible(self):
+        for fields in ({"phase": "cancelled"},
+                       {"issue_type": "Cancel", "severity_code": ["CAN"]},
+                       {"issue_type": "Alert", "phase": "cancelled", "severity_code": ["CAN"]},
+                       {"issue_type": "Alert", "phase": "cancelled"},
+                       {"issue_type": "Alert", "severity_code": ["CAN"]}):
+            with self.subTest(fields=fields):
+                cancelled = with_warnings({**warning(), **fields, "title": "Synthetic cancellation"})
+                self.assertEqual(events(self.empty, cancelled), [])
+                self.assertEqual(events(self.one, cancelled), [("clear", self.id)])
+                self.assertEqual(events(self.one, cancelled, notify_resolved=True), [("clear", self.id)])
+                self.assertEqual(events(self.one, cancelled, replace_previous=False), [])
+                self.assertEqual(events(self.one, cancelled, suppress_unchanged_renewals=False), [("clear", self.id)])
+                self.assertEqual(events(cancelled, self.empty, notify_resolved=True), [])
+                self.assertEqual(events(None, cancelled, startup=True), [])
+                self.assertEqual(events(cancelled, self.one), [("new", self.id)])
+                self.assertEqual(run(self.one, cancelled, additional_actions=[{"action": "light.turn_on"}])[1], [])
+
+    def test_partial_cancellations_and_final_warnings_remain_eligible(self):
+        for fields in ({"issue_type": "Update", "phase": "cancelled", "severity_code": ["STR", "CAN", "GALE"]},
+                       {"issue_type": "Alert", "severity_code": ["CAN", "SEV"]},
+                       {"phase": "final", "title": "Final synthetic flood warning"},
+                       {"severity_code": []}, {"severity_code": ["CAN", None]}, {"severity_code": "CAN"}):
+            with self.subTest(fields=fields):
+                current = with_warnings({**warning(), **fields})
+                self.assertEqual(events(self.empty, current), [("new", self.id)])
+        cancelled = {**warning(), "phase": "cancelled"}
+        active = warning("heatwave-warning")
+        self.assertEqual(events(self.empty, with_warnings(cancelled, active)), [("new", active["id"])])
+
     def test_disabled_notifications(self):
         self.assertEqual(events(self.empty, self.one, notify_new=False), [])
         self.assertEqual(events(self.one, self.revised, notify_updated=False), [])

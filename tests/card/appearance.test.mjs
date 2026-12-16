@@ -63,7 +63,7 @@ test("custom appearance accepts only MDI icons and six-digit hex colours", () =>
   }
 });
 
-test("hide when clear requires valid zero state and never hides unavailable or preview", () => {
+test("hide when clear requires a valid snapshot and never hides unavailable or preview", () => {
   const config = normalizeCardConfig({ hide_when_clear: true });
   const clear = cardView(state("0", []));
   assert.equal(cardHidden(clear, config, false), true);
@@ -106,4 +106,61 @@ test("icons reflect source type without inferring severity", () => {
   assert.equal(statusIcon(flood, custom), "mdi:bell");
   assert.equal(statusIcon(cardView(state("0", [])), custom), "mdi:check-circle-outline");
   assert.equal(statusIcon(cardView(), custom), "mdi:alert-circle-outline");
+});
+
+test("explicit cancellations are excluded from the active view and hide the card", () => {
+  const config = normalizeCardConfig({ hide_when_clear: true });
+  const cancelled = [
+    { issue_type: "Alert", phase: "cancelled", severity_code: ["CAN"] },
+    { issue_type: "Cancel" },
+    { phase: "cancelled" },
+    { issue_type: "Alert", severity_code: ["CAN"] },
+    { issue_type: " alert ", phase: " CANCELLED ", severity_code: [" can "] },
+  ];
+  for (const fields of cancelled) {
+    const item = { ...warning("heatwave_warning", "cancelled"), ...fields };
+    const view = cardView(state("1", [item]));
+    assert.deepEqual(view, { status: "clear", warnings: [] });
+    assert.equal(cardHidden(view, config, false), true);
+    assert.equal(cardHidden(view, config, true), false);
+    assert.equal(cardHidden(view, normalizeCardConfig({}), false), false);
+    const mixed = cardView(state("2", [item, warning("flood_warning")]));
+    assert.equal(mixed.status, "active");
+    assert.deepEqual(
+      mixed.warnings.map((entry) => entry.id),
+      ["flood_warning"],
+    );
+    assert.equal(cardHidden(mixed, config, false), false);
+  }
+});
+
+test("partial cancellations and final warnings remain visible", () => {
+  const config = normalizeCardConfig({ hide_when_clear: true });
+  for (const fields of [
+    { issue_type: "Alert", phase: "cancelled", severity_code: ["CAN", "SEV"] },
+    { issue_type: "Update", severity_code: ["STR", "CAN", "GALE"] },
+    { issue_type: "Update", phase: "final", severity_code: ["BLWMIN"] },
+    { severity_code: ["CAN", null] },
+  ]) {
+    const view = cardView(state("1", [{ ...warning("flood_warning"), ...fields }]));
+    assert.equal(view.status, "active");
+    assert.equal(view.warnings.length, 1);
+    assert.equal(cardHidden(view, config, false), false);
+  }
+});
+
+test("cancellations do not bypass source count or identity validation", () => {
+  const config = normalizeCardConfig({ hide_when_clear: true });
+  const item = { ...warning("heatwave_warning"), phase: "cancelled" };
+  for (const input of [
+    state("unavailable", [item]),
+    state("0", [item]),
+    state("2", [item, item]),
+    state("1", [{ ...item, id: "" }]),
+    state("1", [{ ...item, title: "" }]),
+  ]) {
+    const view = cardView(input);
+    assert.equal(view.status, "unavailable");
+    assert.equal(cardHidden(view, config, false), false);
+  }
 });

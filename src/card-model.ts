@@ -277,6 +277,20 @@ export function warningSensorOptions(hass?: CardHass, selected = ""): string[] {
   return ids.sort();
 }
 
+/** Match the notification blueprint's cancellation policy; mixed codes may remain active. */
+function isCancelled(warning: Record<string, unknown>): boolean {
+  const issue = text(warning.issue_type).toLowerCase();
+  const phase = text(warning.phase).toLowerCase();
+  const severity: unknown[] = Array.isArray(warning.severity_code) ? warning.severity_code : [];
+  const codes = severity
+    .filter((code) => typeof code === "string")
+    .map((code) => code.trim().toUpperCase());
+  const allCancel =
+    codes.length > 0 && codes.length === severity.length && codes.every((code) => code === "CAN");
+  const mixedCancel = codes.includes("CAN") && !allCancel;
+  return issue === "cancel" || (!mixedCancel && (allCancel || phase === "cancelled"));
+}
+
 /** Do not display all-clear when the entity or warning list is invalid. */
 export function cardView(entity?: HassState): CardView {
   const items = entity?.attributes?.warnings;
@@ -292,6 +306,7 @@ export function cardView(entity?: HassState): CardView {
     const title = text(warning.title) || text(warning.short_title);
     if (!id || !title || ids.has(id)) return { status: "unavailable", warnings: [] };
     ids.add(id);
+    if (isCancelled(warning)) continue;
     warnings.push({
       id,
       type: text(warning.type),
@@ -315,7 +330,7 @@ export function cardView(entity?: HassState): CardView {
       riverHeights: riverHeights(warning.river_heights),
     });
   }
-  return { status, warnings };
+  return { status: warnings.length === 0 ? "clear" : "active", warnings };
 }
 
 export function issueLabel(value: string): string {

@@ -154,3 +154,7 @@ Select Clear warnings while the DEV automation is still enabled (if the last sna
 - https://www.home-assistant.io/dashboards/actions/
 - https://www.home-assistant.io/docs/blueprint/selectors/
 - https://companion.home-assistant.io/docs/notifications/notification-attachments/
+
+### Cancellation replay
+
+Install the updated package, dashboard, DEV monitor and notification script together. Validate configuration before restarting for the package change. Use only the test phone. With replacement enabled, select Clear warnings, then Cancelled heatwave only: no alert. Select Resolve flood - keep heatwave: one new heatwave alert. Select Cancelled heatwave only again: the heatwave tag is cleared, even when resolved notifications are enabled. Select Clear warnings: no additional notification. Select Partial heatwave cancellation: the heatwave remains eligible. From Clear warnings, select Flood and cancelled heatwave: only the flood alert is delivered. The cancelled-only source count is deliberately 1. The corrected dashboard card hides that snapshot if Hide when no warnings are active is enabled.
