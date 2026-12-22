@@ -37,15 +37,29 @@
       };
       const media = "/media/local/bom_alerts_dev/";
       const originalFetch = window.fetch.bind(window);
+      const remoteProduct = "https://api.bom.gov.au/apikey/v1/products/IDQ21047";
+      let remoteRequests = 0;
+      let brokenRemote = false;
+      let corruptMedia = false;
       const requests = [];
       const broken = new Set();
       const resolutions = [];
       let delayResolution;
       window.fetch = async (url, options) => {
+        if (url === remoteProduct) {
+          remoteRequests++;
+          if (brokenRemote) return new Response("missing", { status: 404 });
+          return originalFetch(
+            "../../dev/warning-harness/media/bom_alerts_dev/frame3.png",
+            options,
+          );
+        }
         if (typeof url === "string" && url.startsWith(media)) {
           const file = url.slice(media.length).split("?")[0];
           requests.push(file);
           if (broken.has(file)) return new Response("missing", { status: 404 });
+          if (file === "frame1.png" && corruptMedia)
+            return new Response("not a PNG", { headers: { "Content-Type": "image/png" } });
           if (file === "portrait.png") {
             const canvas = document.createElement("canvas");
             canvas.width = 160;
@@ -368,12 +382,62 @@
         );
         broken.clear();
         show([]);
+        // Current integration exposes a BOM product URL plus an optional local media URL.
+        // The remote response is intercepted above: browser checks never contact BOM.
+        show([]);
+        card.setConfig({ ...config, slideshow: false, prefer_cached_images: true });
+        const dual = {
+          ...frame(1),
+          url: remoteProduct,
+          local_url: media + "frame1.png",
+          cache_status: "cached",
+        };
+        const remoteBefore = remoteRequests;
+        show([warning("dual", [dual])]);
+        await waitGraphic(1);
+        check(
+          requests.at(-1) === "frame1.png" && remoteRequests === remoteBefore,
+          "cached graphic selected without remote request",
+        );
+        card.setConfig({ ...config, slideshow: false, prefer_cached_images: false });
+        await until(() => remoteRequests === remoteBefore + 1 && graphic()?.naturalWidth > 0);
+        check(remoteRequests === remoteBefore + 1, "online preference selects product first");
+        brokenRemote = true;
+        const beforeOnlineFailure = requests.length;
+        show([]);
+        show([warning("dual", [dual])]);
+        await waitGraphic(1);
+        check(requests.length > beforeOnlineFailure, "failed online product falls back to cache");
+        brokenRemote = false;
+        broken.add("frame1.png");
+        const beforeCacheFailure = remoteRequests;
+        card.setConfig({ ...config, slideshow: false, prefer_cached_images: true });
+        await until(() => remoteRequests > beforeCacheFailure && graphic()?.naturalWidth > 0);
+        check(
+          remoteRequests === beforeCacheFailure + 1,
+          "missing cache falls back to online product",
+        );
+        broken.delete("frame1.png");
+        corruptMedia = true;
+        const beforeDecodeFailure = remoteRequests;
+        show([]);
+        show([warning("dual", [dual])]);
+        await waitGraphic(1);
+        check(
+          remoteRequests === beforeDecodeFailure + 1,
+          "undecodable cache falls back to online product",
+        );
+        corruptMedia = false;
+        show([]);
+        card.setConfig(config);
         const editor = BomAlertsCard.getConfigElement();
         editor.setConfig(config);
         document.querySelector("#sandbox").append(editor);
         let changed;
         editor.addEventListener("config-changed", (e) => (changed = e.detail.config));
         const er = editor.shadowRoot;
+        er.querySelector("#prefer_cached_images").click();
+        check(changed.prefer_cached_images === false, "editor cached-image preference switch");
         er.querySelector("#slideshow").click();
         check(changed.slideshow === true, "editor slideshow switch");
         const interval = er.querySelector("#slideshow_interval");

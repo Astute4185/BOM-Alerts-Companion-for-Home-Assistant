@@ -285,3 +285,23 @@ test("new date and safety configuration accepts only booleans and preserves safe
     assert.throws(() => normalizeCardConfig({ [key]: "false" }), /must be true or false/);
   }
 });
+
+test("current integration schema retains supplied icon, string links and mixed-area bulletins", () => {
+  const source = fixture("integration-current-schema");
+  const view = cardView(source);
+  assert.equal(view.status, "active");
+  assert.equal(view.warnings[0].icon, "mdi:weather-sunny-alert");
+  assert.deepEqual(view.warnings[0].referenceLinks, [
+    { title: "example.invalid", url: "https://example.invalid/heat-preparedness" },
+    { title: "example.invalid", url: "https://example.invalid/more" },
+  ]);
+  assert.equal(view.warnings[0].images.length, 2);
+  source.attributes.warnings[0].issue_type = "Cancel";
+  assert.equal(
+    cardView(source).status,
+    "active",
+    "mixed-area severity takes precedence over issue type",
+  );
+  source.attributes.warnings[0].icon = "<svg onload=alert(1)>";
+  assert.equal(cardView(source).warnings[0].icon, "", "reject non-MDI source icon");
+});

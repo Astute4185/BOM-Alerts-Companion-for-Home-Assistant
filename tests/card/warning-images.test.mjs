@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cardView, normalizeCardConfig, GRAPHIC_OPTIONS } from "../../.build/card-model.js";
-import { warningImages, resolvedMediaUrl, loadWarningImage } from "../../.build/warning-images.js";
+import {
+  warningImages,
+  imageSources,
+  resolvedMediaUrl,
+  loadWarningImage,
+} from "../../.build/warning-images.js";
 
 const frame = (sequence, extra = {}) => ({
   sequence,
@@ -72,6 +77,7 @@ test("graphic configuration defaults, overrides and validation", () => {
   assert.equal(config.image_presentation, "auto");
   assert.equal(config.slideshow_interval, 5);
   assert.equal(config.slideshow, false);
+  assert.equal(config.prefer_cached_images, true);
   for (const [key] of GRAPHIC_OPTIONS) {
     assert.equal(config[key], key !== "slideshow");
     assert.equal(normalizeCardConfig({ [key]: !config[key] })[key], !config[key]);
@@ -164,4 +170,119 @@ test("streaming size limit rejects oversized media without a content-length head
   };
   await assert.rejects(loadWarningImage(hass, image, signal), /size limit/);
   assert.equal(cancelled, true);
+});
+
+const current = (extra = {}) => ({
+  sequence: 1,
+  url: "https://api.bom.gov.au/apikey/v1/products/IDQ21047",
+  local_url: "/media/local/bom_alerts_dev/frame1.png",
+  cache_status: "cached",
+  content_type: "image/png",
+  ...extra,
+});
+
+test("BOM product and cached media sources accept only fixed, safe URL forms", () => {
+  assert.deepEqual(warningImages([current()]), [current()]);
+  const noCache = current({ local_url: undefined, cache_status: "unavailable" });
+  assert.deepEqual(warningImages([noCache]), [
+    {
+      sequence: 1,
+      url: noCache.url,
+      cache_status: "unavailable",
+      content_type: "image/png",
+    },
+  ]);
+  for (const url of [
+    "https://evil.invalid/apikey/v1/products/IDQ21047",
+    "http://api.bom.gov.au/apikey/v1/products/IDQ21047",
+    "https://api.bom.gov.au.evil.invalid/apikey/v1/products/IDQ21047",
+    "https://api.bom.gov.au/apikey/v1/products/IDQ21047?foo=1",
+    "https://api.bom.gov.au/apikey/v1/products/IDQ21047#frag",
+    "https://api.bom.gov.au/apikey/v1/products/../IDQ21047",
+    "https://api.bom.gov.au/apikey/v1/products/idq21047",
+    "https://api.bom.gov.au/apikey/v1/products/%49DQ21047",
+  ]) {
+    assert.deepEqual(warningImages([current({ url })]), []);
+  }
+  assert.deepEqual(warningImages([current({ local_url: "//external.invalid/x.png" })]), [
+    { sequence: 1, url: current().url, cache_status: "cached", content_type: "image/png" },
+  ]);
+});
+
+test("source precedence is configurable per image, preserving the legacy local-only format", () => {
+  const image = current();
+  assert.deepEqual(imageSources(image), [
+    { kind: "media", url: image.local_url },
+    { kind: "online", url: image.url },
+  ]);
+  assert.deepEqual(imageSources(image, false), [
+    { kind: "online", url: image.url },
+    { kind: "media", url: image.local_url },
+  ]);
+  assert.deepEqual(imageSources(current({ local_url: undefined })), [
+    { kind: "online", url: image.url },
+  ]);
+  assert.deepEqual(imageSources(frame(1)), [{ kind: "media", url: frame(1).url }]);
+});
+
+test("cached-first, online-first and failed-source fallback are independent", async (t) => {
+  const image = current();
+  const calls = [];
+  let failMedia = false;
+  let failOnline = false;
+  const hass = {
+    callWS: async (message) => {
+      calls.push("resolve");
+      assert.equal(
+        message.media_content_id,
+        "media-source://media_source/local/bom_alerts_dev/frame1.png",
+      );
+      return { url: `${image.local_url}?authSig=synthetic`, mime_type: "image/png" };
+    },
+  };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const online = url === image.url;
+    calls.push(online ? "online" : "media");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.cache, "no-store");
+    if (online) {
+      assert.equal(options.credentials, "omit");
+      assert.equal(options.mode, "cors");
+    } else assert.equal(url, `${image.local_url}?authSig=synthetic`);
+    if ((online && failOnline) || (!online && failMedia))
+      return new Response("missing", { status: 404 });
+    return new Response(online ? "online-image" : "cached-image", {
+      headers: { "Content-Type": "image/png" },
+    });
+  });
+  const signal = new AbortController().signal;
+  assert.equal(await (await loadWarningImage(hass, image, signal)).text(), "cached-image");
+  assert.deepEqual(calls.splice(0), ["resolve", "media"]);
+  assert.equal(await (await loadWarningImage(hass, image, signal, false)).text(), "online-image");
+  assert.deepEqual(calls.splice(0), ["online"]);
+  failMedia = true;
+  assert.equal(await (await loadWarningImage(hass, image, signal)).text(), "online-image");
+  assert.deepEqual(calls.splice(0), ["resolve", "media", "online"]);
+  failOnline = true;
+  failMedia = false;
+  assert.equal(await (await loadWarningImage(hass, image, signal, false)).text(), "cached-image");
+  assert.deepEqual(calls.splice(0), ["online", "resolve", "media"]);
+  // MIME-valid but undecodable bytes must trigger source fallback as well.
+  failMedia = false;
+  failOnline = false;
+  const verify = async (blob) => {
+    if ((await blob.text()) === "cached-image") throw new Error("decode error");
+  };
+  assert.equal(
+    await (await loadWarningImage(hass, image, signal, true, verify)).text(),
+    "online-image",
+  );
+  assert.deepEqual(calls.splice(0), ["resolve", "media", "online"]);
+  failMedia = true;
+  failOnline = true;
+  await assert.rejects(loadWarningImage(hass, image, signal));
+  assert.deepEqual(calls.splice(0), ["resolve", "media", "online"]);
+  const aborted = AbortSignal.abort();
+  await assert.rejects(loadWarningImage(hass, image, aborted));
+  assert.deepEqual(calls, []);
 });

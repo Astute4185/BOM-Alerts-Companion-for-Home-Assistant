@@ -250,6 +250,39 @@ views:
                 entity_id: input_select.bom_alerts_dev_scenario
               data:
                 option: Flood and cancelled heatwave
+          - type: button
+            name: Dual-source graphics (cached)
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Dual-source graphics (cached)
+          - type: button
+            name: Dual-source graphics (missing cache)
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Dual-source graphics (missing cache)
+          - type: button
+            name: Mixed-area cancellation issue
+            icon: mdi:test-tube
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Mixed-area cancellation issue
       - type: markdown
         title: Current synthetic payload
         content: '{% if is_state(''sensor.bom_alerts_dev_warnings'', ''unavailable'') %}

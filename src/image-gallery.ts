@@ -144,6 +144,7 @@ export class WarningImageGallery extends HTMLElement {
       config.show_image_captions,
       config.allow_full_size,
       config.show_image_controls,
+      config.prefer_cached_images,
     ]);
     if (signature === this.signature) return;
     const wasPlaying = this.config?.slideshow;
@@ -295,15 +296,43 @@ export class WarningImageGallery extends HTMLElement {
     const request = new AbortController();
     this.request = request;
     this.timeout = setTimeout(() => this.fail(generation), 15000);
-    void loadWarningImage(this.hass, image, request.signal)
-      .then(async (blob) => {
-        if (generation !== this.generation || !this.active || !this.isConnected) return;
-        this.objectUrl = URL.createObjectURL(blob);
+    let decoded: { url: string; graphic: HTMLImageElement } | undefined;
+    void loadWarningImage(
+      this.hass,
+      image,
+      request.signal,
+      this.config?.prefer_cached_images,
+      async (blob) => {
+        // A valid MIME response can still contain undecodable bytes. Treat that
+        // source as failed before giving up on the whole carousel position.
+        const url = URL.createObjectURL(blob);
         const graphic = node("img");
         graphic.alt = image.alt_text || image.title || `Warning graphic ${image.sequence}`;
-        graphic.src = this.objectUrl;
-        await graphic.decode();
-        if (generation !== this.generation || !this.active || !this.isConnected) return;
+        graphic.src = url;
+        try {
+          await graphic.decode();
+          if (
+            request.signal.aborted ||
+            generation !== this.generation ||
+            !this.active ||
+            !this.isConnected
+          )
+            throw new Error("Image request cancelled");
+          decoded = { url, graphic };
+        } catch (error) {
+          URL.revokeObjectURL(url);
+          throw error;
+        }
+      },
+    )
+      .then(() => {
+        if (generation !== this.generation || !this.active || !this.isConnected) {
+          if (decoded) URL.revokeObjectURL(decoded.url);
+          return;
+        }
+        if (!decoded) throw new Error("Image decoding failed");
+        this.objectUrl = decoded.url;
+        const graphic = decoded.graphic;
         clearTimeout(this.timeout);
         if (this.config?.allow_full_size) {
           const enlarge = button("", () => {

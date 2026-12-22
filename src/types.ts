@@ -17,8 +17,12 @@ export interface RiverHeight {
 /** Source position is one-based; gaps are legitimate. */
 export interface WarningImage {
   sequence: number;
+  /** BOM product URL in current integrations; a local HA path in legacy snapshots. */
   url: string;
   content_type: string;
+  /** Authenticated Home Assistant media path when the integration has cached this image. */
+  local_url?: string;
+  cache_status?: "cached" | "unavailable";
   title?: string;
   alt_text?: string;
   caption?: string;
@@ -34,6 +38,9 @@ export interface Warning {
   issue_time: string;
   expiry_time: string;
   phase: string;
+  icon?: string;
+  issue_type?: string;
+  severity_code?: readonly string[];
 
   // PR 2: optional text; status values are not a final upstream enum.
   enrichment_status?: string;
@@ -47,7 +54,7 @@ export interface Warning {
   warning_number?: number;
   validity_period?: string;
   warning_url?: string;
-  reference_links?: readonly ReferenceLink[];
+  reference_links?: readonly (ReferenceLink | string)[];
 
   // PR 4 and PR 5: optional specialised content.
   river_heights?: readonly RiverHeight[];

@@ -14,6 +14,7 @@ import fixture11 from "./fixtures/single-image.json" with { type: "json" };
 import fixture12 from "./fixtures/single-warning.json" with { type: "json" };
 import fixture13 from "./fixtures/unavailable.json" with { type: "json" };
 import fixture14 from "./fixtures/unknown.json" with { type: "json" };
+import fixture15 from "./fixtures/integration-current-schema.json" with { type: "json" };
 
 // Verify the actual JSON fixture shape against the TypeScript contract.
 const fixtures = [
@@ -32,6 +33,7 @@ const fixtures = [
   fixture12,
   fixture13,
   fixture14,
+  fixture15,
 ] satisfies readonly WarningSensor[];
 void fixtures;
 

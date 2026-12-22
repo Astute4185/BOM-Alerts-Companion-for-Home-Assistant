@@ -158,3 +158,26 @@ Select Clear warnings while the DEV automation is still enabled (if the last sna
 ### Cancellation replay
 
 Install the updated package, dashboard, DEV monitor and notification script together. Validate configuration before restarting for the package change. Use only the test phone. With replacement enabled, select Clear warnings, then Cancelled heatwave only: no alert. Select Resolve flood - keep heatwave: one new heatwave alert. Select Cancelled heatwave only again: the heatwave tag is cleared, even when resolved notifications are enabled. Select Clear warnings: no additional notification. Select Partial heatwave cancellation: the heatwave remains eligible. From Clear warnings, select Flood and cancelled heatwave: only the flood alert is delivered. The cancelled-only source count is deliberately 1. The corrected dashboard card hides that snapshot if Hide when no warnings are active is enabled.
+
+## v0.7 card schema and source-preference scenarios
+
+The updated package/dashboard add three card-focused scenarios without changing the existing
+helper/sensor IDs or notification blueprint:
+
+- **Dual-source graphics (cached)**: both `url` and `local_url` refer to different supplied
+  synthetic HA media files (frame 2 and frame 1 respectively). With **Prefer cached images**
+  enabled (default), the card shows frame 1. Disable it to show frame 2. The primary URL
+  is intentionally local in this *offline development case*; production uses a BoM product URL.
+- **Dual-source graphics (missing cache)**: the local cached path is deliberately missing,
+  so the card should show frame 2 regardless of preference. No extra asset is needed.
+- **Mixed-area cancellation issue**: `issue_type: Cancel`, `phase: cancelled`, and
+  `severity_code: [CAN, SEV]` must *not* hide the card; this scenario isolates the card's
+  list/display policy from the DEV notification blueprint's own cancellation policy.
+
+All new scenarios are labelled TEST and use only local media or reserved `example.invalid`
+reference links. Browser/Node tests use a synthetic current-schema BoM `url` and mock network
+requests; **no live BoM product requests** are made by the test suites. The existing dashboard
+raw configuration must be updated to expose the new buttons. For card testing, turn off the
+DEV notification automation and use Summary or Detailed mode with warning graphics enabled.
+To verify that a source failure falls back correctly, temporarily rename only a test PNG
+and restore it after selecting Retry graphics.
