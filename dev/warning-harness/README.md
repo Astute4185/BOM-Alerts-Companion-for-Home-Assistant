@@ -122,12 +122,12 @@ Use default material-change settings, first-image refresh enabled and no exclusi
 
 | Select these scenarios in order | Expected |
 | --- | --- |
-| Clear warnings → New flood warning → Update flood warning → Renew flood unchanged → Change flood safety advice | New, revised, then no notification on renewal; revised again on safety advice change despite unchanged issue time |
-| Clear warnings → Add heatwave warning → Heatwave with graphics → Heatwave hashed graphic → Heatwave changed graphic | Two new notifications, first graphic refresh, no alert on legacy-to-hash migration, then one revised heatwave notification with the changed image |
+| Clear warnings → New flood warning → Update flood warning → Renew flood unchanged → Change flood safety advice → New issue with safety advice | New, revised, no alerts for the renewal or same-issue correction, then revised on the new issue with substantive safety change |
+| Clear warnings → Add heatwave warning → Heatwave with graphics → Heatwave hashed graphic → Heatwave changed graphic | Two new notifications, optional first graphic refresh, no update on the same-issue graphic change by default; turn issue-time gate off to test material graphic alerts |
 | Clear warnings; disable suppression; New flood warning → Update flood warning → Renew flood unchanged | New and two revised notifications; restore suppression afterwards |
 | Clear warnings; exclude `heatwave_warning`; Restore flood and heatwave → Clear warnings | Only flood notification, then flood clear; no heatwave delivery or resolution; both still present on sensor before clear |
 
-The optional dashboard has buttons for all four new snapshots. Use the helper dropdown if you do not update the dashboard. Remove the exclusion and clear warnings after testing. The old lifecycle checklist remains valid with the default settings because Update flood warning changes the summary. These are expected runtime outcomes, not completed device tests.
+The optional dashboard has buttons for all four new snapshots. Use the helper dropdown if you do not update the dashboard. Remove the exclusion and clear warnings after testing. The beta also requires changed issue time for revised notifications by default. `Change flood safety advice` holds the same issue time on purpose and must not alert until the gate is disabled. `New issue with safety advice` advances the issue timestamp and changes safety text. To test recovery duplicates, opt in to restart/unavailable reconciliation; it is off by default. The original flood update still alerts because both issue timestamp and summary change. These are expected runtime outcomes, not completed device tests.
 
 ## 6. Local tests and CI
 
@@ -181,3 +181,18 @@ raw configuration must be updated to expose the new buttons. For card testing, t
 DEV notification automation and use Summary or Detailed mode with warning graphics enabled.
 To verify that a source failure falls back correctly, temporarily rename only a test PNG
 and restore it after selecting Retry graphics.
+
+### Beta duplicate suppression acceptance (v1.2.0-beta.1)
+
+Use the new **Require a new issue time for revised warning alerts** toggle (on by default)
+and leave **Suppress unchanged warning renewals** on. Run **New flood warning →
+Update flood warning** (one revised alert), then **Renew flood unchanged → Change flood
+safety advice** (no additional alert), then **New issue with safety advice** (one
+revised alert). Turn the issue-time gate off and repeat **Renew flood unchanged →
+Change flood safety advice** to confirm the deliberate same-issue correction option.
+With the recovery toggle off, **Sensor unavailable → Restore flood and heatwave**
+and an HA restart should not resend active alerts. Turn it on only to verify the
+expected catch-up resends. Check that the current image schema attaches `local_url`
+in the cached image case. The missing-cache fixture intentionally points at an
+absent file: the script cannot detect missing files in templates, so native HA/mobile
+rendering remains a separate acceptance gate.

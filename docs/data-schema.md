@@ -45,7 +45,7 @@ Required: `location` (string), `height` (finite number), `unit` (string; POC sup
 
 ### Warning images — amendment v2
 
-Required per image: `sequence` (positive integer), `url` (local media URL), `content_type` (validated MIME type from integration). Optional: `title`, `alt_text`, `caption` (strings). Use the one ordered `images` array; omit it when no usable images exist. Never emit or require `image_url` or `image_urls`. Preserve original source positions and gaps; a first available image may have sequence 2 or higher. An image-only update is not a new warning revision. Text enrichment success does not certify image availability. Fixture URLs illustrate paths only; actual HA media identifiers vary and these files do not exist.
+Current integration image entry: `sequence` (positive integer), `url` (BoM HTTPS product URL), `content_type` (validated MIME type); optional `local_url` (HA media URL when cached) and `cache_status`. Legacy fixtures may have a local media `url`. For mobile notification images, prefer a safe `local_url`, falling back only to a legacy local `url`; do not forward a remote product URL as a mobile attachment. Optional: `title`, `alt_text`, `caption` (strings). Use the one ordered `images` array; omit it when no usable images exist. Never emit or require `image_url` or `image_urls`. Preserve original source positions and gaps; a first available image may have sequence 2 or higher. An image-only update is not a new warning revision. Text enrichment success does not certify image availability. Fixture URLs illustrate paths only; actual HA media identifiers vary and these files do not exist.
 
 ## Shared fixtures and future consumers
 

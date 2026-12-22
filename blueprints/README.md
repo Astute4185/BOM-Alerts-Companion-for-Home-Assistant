@@ -103,12 +103,13 @@ Optional content is omitted when unavailable. Mobile operating systems may trunc
 | Include graphic | On |
 | Refresh when an image first becomes available | Off |
 | Warning type filter | All (empty filter) |
-| Reconcile active warnings after restart or unavailable data | On |
+| Require a new issue time for revised warning alerts | On (with substantive material-change detection) |
+| Reconcile active warnings after restart or unavailable data | Off (opt in to resend after downtime) |
 | Additional actions | None |
 
-With the defaults, a new warning generates a notification, a changed issue time updates it, and removal from a valid warning list clears the corresponding tagged notification. Enabling resolved-warning notifications sends a resolved message instead. Disabling replacement can leave historical notifications that cannot be reliably cleared automatically.
+With the defaults, a new warning generates a notification; a revision of the same ID requires both changed issue time and material content to alert; removal from a valid warning list clears the corresponding tagged notification. Disable the new issue-time gate if same-issue corrections must alert, with the risk of duplicate notifications. Enabling resolved-warning notifications sends a resolved message instead. Disabling replacement can leave historical notifications that cannot be reliably cleared automatically.
 
-Sensor unavailability or inconsistent data is not treated as an all-clear. Recovery can resend active warnings with the same replacement tags, but it cannot reliably clear warnings that disappeared while the sensor was unavailable.
+Sensor unavailability or inconsistent data is not treated as an all-clear. Recovery resend is off by default in the beta to limit duplicate alerts. Enabling it can resend with the same replacement tags but does not guarantee silence or reliably clear warnings that disappeared while unavailable. With it off, new warnings during downtime may be missed.
 
 For different household preferences, create one automation per person and reuse the notification script. Avoid assigning the same device to overlapping automations for the same source unless duplicate delivery is intended.
 
@@ -116,7 +117,7 @@ For different household preferences, create one automation per person and reuse 
 
 The companion consumes the existing warning sensor's numeric count and `warnings` attribute. Each warning is tracked using its ID and supplied issue time. Optional enrichment fields are consumed as available; their upstream production contract remains subject to the BOM integration's release process.
 
-The planned image contract uses a single ordered `images` collection. The notification script uses the first available image object (`images[0]`) if its URL and content type are supported. The older POC fields `image_url` and `image_urls` are deliberately not supported. Older sensors can still produce text notifications.
+The planned image contract uses a single ordered `images` collection. The notification script uses the first image object (`images[0]`) with a safe HA media `local_url`, falling back to a legacy local `url` when no `local_url` is supplied. Remote BoM product URLs are not sent as mobile image attachments. The script checks URL safety, not whether the media file exists. The older POC fields `image_url` and `image_urls` are deliberately not supported. Older sensors can still produce text notifications.
 
 See [Data schema](../docs/data-schema.md) for the consumer contract. Extended bulletin access and media availability depend on the upstream integration and applicable data usage permissions.
 

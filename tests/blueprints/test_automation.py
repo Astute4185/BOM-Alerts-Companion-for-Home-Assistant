@@ -5,6 +5,7 @@ This is offline validation, not a Home Assistant execution engine.
 
 import json
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -25,6 +26,15 @@ class SandboxNativeEnvironment(ImmutableSandboxedEnvironment, NativeEnvironment)
 
 ENV = SandboxNativeEnvironment(undefined=StrictUndefined)
 ENV.tests["match"] = NOTIFICATION_ENV.tests["match"]
+
+def as_timestamp(value, default=None):
+    try:
+        parsed = datetime.fromisoformat(value)
+        return parsed.timestamp() if parsed.tzinfo is not None else default
+    except (ValueError, TypeError, OverflowError):
+        return default
+
+ENV.globals["as_timestamp"] = as_timestamp
 SOURCE = "sensor.synthetic_bom_warnings"
 SCRIPT = "script.bom_notification"
 PHONE = "notify.mobile_app_test_phone"
@@ -152,6 +162,56 @@ class AutomationTests(unittest.TestCase):
         after = with_warnings({**warning("revised-warning"), "title": "Changed flood watch"}, items[1])
         self.assertEqual(events(with_warnings(*items), after), [("updated", self.id)])
 
+
+    def test_update_revision_gate_prevents_same_issue_repeats(self):
+        base = warning()
+        first = with_warnings(base)
+        base = {**base, "summary": "Original flood summary"}
+        first = with_warnings(base)
+        revision = with_warnings({**base, "issue_time": "2026-01-01T07:00:00Z",
+                                  "summary": "New substantial flood hazard"})
+        same_issue = with_warnings({**base, "issue_time": "2026-01-01T07:00:00Z",
+                                    "summary": "Follow-up enrichment text"})
+        old_revision_changed = with_warnings({**base, "summary": "New substantial flood hazard"})
+        self.assertEqual(events(first, revision), [("updated", self.id)])
+        self.assertEqual(events(revision, same_issue), [])
+        self.assertEqual(events(same_issue, revision), [])
+        self.assertEqual(events(first, old_revision_changed), [])
+        self.assertEqual(events(revision, same_issue, require_new_issue_for_updates=False),
+                         [("updated", self.id)])
+        self.assertEqual(events(first, revision, suppress_unchanged_renewals=False),
+                         [("updated", self.id)])
+        backdated = with_warnings({**base, "issue_time": "2026-01-01T06:00:00Z",
+                                    "summary": "Revised content from stale feed"})
+        self.assertEqual(events(revision, backdated), [])
+        equivalent = with_warnings({**base, "issue_time": "2026-01-01T17:00:00+10:00",
+                                     "summary": "Yet more text"})
+        self.assertEqual(events(revision, equivalent), [])
+        invalid_date = with_warnings({**base, "issue_time": "not-a-date", "summary": "New content"})
+        self.assertEqual(events(first, invalid_date), [])
+        unchanged_content = with_warnings({**base, "issue_time": "2026-01-01T08:00:00Z"})
+        self.assertEqual(events(first, unchanged_content), [])
+        self.assertEqual(events(first, unchanged_content, suppress_unchanged_renewals=False),
+                         [("updated", self.id)])
+
+    def test_dual_source_cached_graphics_and_image_refresh(self):
+        base = warning()
+        cached_a = {"sequence": 1, "url": "https://api.bom.gov.au/apikey/v1/products/IDQ21047",
+                    "local_url": "/media/local/bom/a4ff59e3d24690c2.png", "content_type": "image/png"}
+        cached_b = {**cached_a, "local_url": "/media/local/bom/c113f749959ca630.png"}
+        before = with_warnings({**base, "images": [cached_a]})
+        after = with_warnings({**base, "images": [cached_b]})
+        self.assertEqual(events(before, after), [])
+        self.assertEqual(events(before, after, require_new_issue_for_updates=False),
+                         [("updated", self.id)])
+        full_hash = {**cached_b, "local_url": "/media/local/bom/" + "f" * 64 + ".png"}
+        self.assertEqual(events(before, with_warnings({**base, "images": [full_hash]}),
+                                require_new_issue_for_updates=False), [("updated", self.id)])
+        only_online = with_warnings({**base, "images": [{k: v for k, v in cached_a.items() if k != "local_url"}]})
+        self.assertEqual(events(only_online, before, refresh_image=True), [("updated", self.id)])
+        self.assertEqual(events(only_online, before), [])
+        self.assertEqual(events(before, only_online, refresh_image=True), [])
+
     def test_same_count_replacement(self):
         other = warning("heatwave-warning")
         self.assertEqual(events(self.one, with_warnings(other)), [("new", other["id"]), ("clear", self.id)])
@@ -182,6 +242,7 @@ class AutomationTests(unittest.TestCase):
     def test_partial_cancellations_and_final_warnings_remain_eligible(self):
         for fields in ({"issue_type": "Update", "phase": "cancelled", "severity_code": ["STR", "CAN", "GALE"]},
                        {"issue_type": "Alert", "severity_code": ["CAN", "SEV"]},
+                       {"issue_type": "Cancel", "phase": "cancelled", "severity_code": ["CAN", "SEV"]},
                        {"phase": "final", "title": "Final synthetic flood warning"},
                        {"severity_code": []}, {"severity_code": ["CAN", None]}, {"severity_code": "CAN"}):
             with self.subTest(fields=fields):
@@ -206,7 +267,8 @@ class AutomationTests(unittest.TestCase):
             with self.subTest(field=field):
                 old = with_warnings({**warning(), field: "Original content"})
                 new = with_warnings({**warning(), field: "Changed content"})
-                self.assertEqual(events(old, new), [("updated", self.id)])
+                self.assertEqual(events(old, new), [])
+                self.assertEqual(events(old, new, require_new_issue_for_updates=False), [("updated", self.id)])
                 self.assertEqual(events(old, new, notify_updated=False), [])
                 self.assertEqual(events(old, new, suppress_unchanged_renewals=False), [])
 
@@ -228,7 +290,8 @@ class AutomationTests(unittest.TestCase):
                 self.assertEqual(events(full, partial), [])
                 self.assertEqual(events(partial, full), [])
         partial_changed_title = with_warnings({**warning(), "title": "Different affected area"})
-        self.assertEqual(events(full, partial_changed_title), [("updated", self.id)])
+        self.assertEqual(events(full, partial_changed_title), [])
+        self.assertEqual(events(full, partial_changed_title, require_new_issue_for_updates=False), [("updated", self.id)])
 
     def test_river_changes_opt_in(self):
         gauge = {"location": "Gauge A", "height": 4.2, "unit": "m", "tendency": "rising", "observation_time": "8:00 am"}
@@ -237,7 +300,9 @@ class AutomationTests(unittest.TestCase):
         for change in ({"height": 4.3}, {"tendency": "falling"}, {"unit": "cm"}):
             new = with_warnings({**warning(), "river_heights": [{**gauge, **change}, second]})
             self.assertEqual(events(old, new), [])
-            self.assertEqual(events(old, new, notify_river_changes=True), [("updated", self.id)])
+            self.assertEqual(events(old, new, notify_river_changes=True), [])
+            self.assertEqual(events(old, new, notify_river_changes=True, require_new_issue_for_updates=False),
+                             [("updated", self.id)])
         for rows in ([second, {**gauge, "observation_time": "9:00 am"}], [second], [], None,
                      [None, {**gauge, "height": True}]):
             self.assertEqual(events(old, with_warnings({**warning(), "river_heights": rows}), notify_river_changes=True), [])
@@ -250,7 +315,8 @@ class AutomationTests(unittest.TestCase):
         c = graphic(2, "1234567890123457")
         old = with_warnings({**warning(), "images": [a, b]})
         changed = with_warnings({**warning(), "images": [a, c]})
-        self.assertEqual(events(old, changed), [("updated", self.id)])
+        self.assertEqual(events(old, changed), [])
+        self.assertEqual(events(old, changed, require_new_issue_for_updates=False), [("updated", self.id)])
         self.assertEqual(events(old, changed, notify_graphic_changes=False), [])
         self.assertEqual(events(old, changed, suppress_unchanged_renewals=False), [])
         for images in ([b, a], [a], [b], [], None, [a, graphic(2, "revision-new")],
@@ -274,7 +340,9 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(run(self.empty, self.one, **preferences), ([], []))
         self.assertEqual(run(self.one, self.empty, notify_resolved=True, **preferences), ([], []))
         self.assertEqual(run(self.one, with_warnings({**flood, "title": "Changed"}), **preferences), ([], []))
-        self.assertEqual(events(None, both, startup=True, **preferences), [("new", heat["id"])])
+        self.assertEqual(events(None, both, startup=True, **preferences), [])
+        self.assertEqual(events(None, both, startup=True, resend_on_recovery=True, **preferences),
+                         [("new", heat["id"])])
         self.assertEqual(events(self.empty, both, excluded_warning_types=["heatwave_warning"]), [("new", self.id)])
         self.assertTrue(run(manual=True, **preferences)[0][0]["test_mode"])
 
@@ -303,9 +371,10 @@ class AutomationTests(unittest.TestCase):
 
     def test_recovery_and_startup(self):
         unavailable = snapshot("unavailable")
-        self.assertEqual(events(unavailable, self.one), [("new", self.id)])
-        self.assertEqual(events(unavailable, self.one, resend_on_recovery=False), [])
-        self.assertEqual(events(None, self.one, startup=True), [("new", self.id)])
+        self.assertEqual(events(unavailable, self.one), [])
+        self.assertEqual(events(unavailable, self.one, resend_on_recovery=True), [("new", self.id)])
+        self.assertEqual(events(None, self.one, startup=True), [])
+        self.assertEqual(events(None, self.one, startup=True, resend_on_recovery=True), [("new", self.id)])
         self.assertEqual(events(None, self.empty, startup=True), [])
         self.assertEqual(events(None, self.one, startup=True, resend_on_recovery=False), [])
         self.assertEqual(events(None, unavailable, startup=True), [])

@@ -153,8 +153,8 @@ sequence:
             {%- set all_cancel = codes | length > 0 and codes | length == severity | length
                   and codes | reject('equalto', 'CAN') | list | length == 0 -%}
             {%- set mixed_cancel = 'CAN' in codes and not all_cancel -%}
-            {{- 'yes' if (issue is string and issue | trim | lower == 'cancel')
-                  or (not mixed_cancel and (all_cancel or (phase is string and phase | trim | lower == 'cancelled')))
+            {{- 'yes' if not mixed_cancel and ((issue is string and issue | trim | lower == 'cancel')
+                  or all_cancel or (phase is string and phase | trim | lower == 'cancelled'))
                   else 'no' -}}
           {%- endmacro -%}
           {{ event_kind != 'clear' and cancelled(item) == 'yes' }}
@@ -266,7 +266,8 @@ sequence:
           {%- if event_kind != 'resolved' and presentation != 'compact' and include_image | default(true)
                 and images is sequence and images is not string and images is not mapping and images
                 and images[0] is mapping -%}
-            {%- set image = images[0].get('url') -%}
+            {%- set image = images[0].get('local_url') if images[0].get('local_url') is string
+                  else images[0].get('url') -%}
             {%- if image is string and image is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
                   and '/..' not in image and images[0].get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] -%}
               {%- set data = dict(data, image=image) -%}

@@ -73,6 +73,16 @@ blueprint:
           default: true
           selector:
             boolean:
+        require_new_issue_for_updates:
+          name: Require a new issue time for revised warning alerts
+          description: >-
+            When suppression is on, alert only when both the issued timestamp and
+            substantive content change. This prevents repeated alerts from revised
+            enrichment of the same bulletin, but may miss corrections with unchanged
+            issue times. Disable to permit such corrections.
+          default: true
+          selector:
+            boolean:
         notify_river_changes:
           name: Notify on river observation changes
           description: Compare height, unit and tendency at matching gauges in material-change mode.
@@ -156,9 +166,10 @@ blueprint:
           name: Reconcile active warnings after restart or unavailable data
           description: >-
             Resend currently active warnings when no valid previous snapshot is
-            available. May repeat an alert after restart; replacement tags limit
-            duplicate notification cards. No resolved messages are inferred.
-          default: true
+            available. Opt in to catch missed warnings after downtime, but this
+            can repeat audible alerts on restart or sensor recovery. With this off,
+            warnings first seen during downtime may not trigger notifications.
+          default: false
           selector:
             boolean:
         additional_actions:
@@ -187,6 +198,7 @@ variables:
   notify_new: !input notify_new
   notify_updated: !input notify_updated
   suppress_unchanged_renewals: !input suppress_unchanged_renewals
+  require_new_issue_for_updates: !input require_new_issue_for_updates
   notify_river_changes: !input notify_river_changes
   notify_expiry_changes: !input notify_expiry_changes
   notify_graphic_changes: !input notify_graphic_changes
@@ -305,11 +317,11 @@ actions:
         {%- endmacro -%}
         {%- macro has_image(item) -%}
           {%- set images = item.get('images') -%}
-          {{- 'yes' if images is sequence and images is not string and images is not mapping and images
-                and images[0] is mapping and images[0].get('url') is string
-                and images[0].url is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
-                and '/..' not in images[0].url
-                and images[0].get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] else 'no' -}}
+          {%- set first = images[0] if images is sequence and images is not string and images is not mapping
+                and images and images[0] is mapping else {} -%}
+          {%- set local = first.get('local_url') if first.get('local_url') is string else first.get('url') -%}
+          {{- 'yes' if local is string and local is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
+                and '/..' not in local and first.get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] else 'no' -}}
         {%- endmacro -%}
         {%- macro cancelled(item) -%}
           {%- set issue = item.get('issue_type') -%}
@@ -320,8 +332,8 @@ actions:
           {%- set all_cancel = codes | length > 0 and codes | length == severity | length
                 and codes | reject('equalto', 'CAN') | list | length == 0 -%}
           {%- set mixed_cancel = 'CAN' in codes and not all_cancel -%}
-          {{- 'yes' if (issue is string and issue | trim | lower == 'cancel')
-                or (not mixed_cancel and (all_cancel or (phase is string and phase | trim | lower == 'cancelled')))
+          {{- 'yes' if not mixed_cancel and ((issue is string and issue | trim | lower == 'cancel')
+                or all_cancel or (phase is string and phase | trim | lower == 'cancelled'))
                 else 'no' -}}
         {%- endmacro -%}
         {%- macro allowed(item) -%}
@@ -336,12 +348,13 @@ actions:
                 and a.split() | join(' ') != b.split() | join(' ') else 'no' -}}
         {%- endmacro -%}
         {%- macro graphic_hash(image) -%}
-          {%- if image is mapping and image.get('url') is string
-                and image.url is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
-                and '/..' not in image.url
+          {%- set local = image.get('local_url') if image is mapping and image.get('local_url') is string
+                else image.get('url') if image is mapping else none -%}
+          {%- if local is string and local is match('^/media/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$')
+                and '/..' not in local
                 and image.get('content_type') in ['image/png', 'image/jpeg', 'image/gif'] -%}
-            {%- set filename = image.url.rsplit('/', 1)[-1] -%}
-            {%- if filename is match('^[0-9a-f]{16}[.](png|jpg|jpeg|gif)$') -%}
+            {%- set filename = local.rsplit('/', 1)[-1] -%}
+            {%- if filename is match('^[0-9a-f]{16}([0-9a-f]{48})?[.](png|jpg|jpeg|gif)$') -%}
               {{- filename.split('.')[0] -}}
             {%- endif -%}
           {%- endif -%}
@@ -415,11 +428,14 @@ actions:
                 {%- set old = prior | selectattr('id', 'eq', item.id) | first -%}
                 {%- set issued = item.get('issue_time') -%}
                 {%- set old_issued = old.get('issue_time') -%}
-                {%- set revision = issued is string and issued | trim and old_issued is string
-                      and old_issued | trim and issued != old_issued -%}
+                {%- set current_issue = as_timestamp(issued, none) if issued is string and issued | trim else none -%}
+                {%- set previous_issue = as_timestamp(old_issued, none) if old_issued is string and old_issued | trim else none -%}
+                {%- set revision = current_issue is number and previous_issue is number
+                      and current_issue > previous_issue -%}
                 {%- set first_image = refresh_image and replace_previous and include_image
                       and has_image(old) == 'no' and has_image(item) == 'yes' -%}
-                {%- if (suppress_unchanged_renewals and material_changed(old, item) == 'yes')
+                {%- if (suppress_unchanged_renewals and material_changed(old, item) == 'yes'
+                        and (not require_new_issue_for_updates or revision))
                       or (not suppress_unchanged_renewals and revision)
                       or (first_image and (suppress_unchanged_renewals or
                         (issued is string and issued | trim and old_issued is string and old_issued | trim))) -%}

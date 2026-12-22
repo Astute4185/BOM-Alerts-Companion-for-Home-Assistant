@@ -195,6 +195,17 @@ class NotificationTests(unittest.TestCase):
                 item = warning(name)
                 self.assertEqual(payload(warning=item)["data"]["image"], item["images"][0]["url"])
 
+    def test_current_schema_uses_cached_media_without_exposing_remote(self):
+        item = warning("heatwave-warning")
+        original = item["images"][0]
+        remote = "https://api.bom.gov.au/apikey/v1/products/IDQ21047"
+        item["images"] = [{**original, "url": remote, "local_url": original["url"], "cache_status": "cached"}]
+        self.assertEqual(payload(warning=item)["data"]["image"], original["url"])
+        item["images"][0]["local_url"] = "/media/local/../not-safe.png"
+        self.assertNotIn("image", payload(warning=item)["data"])
+        item["images"][0].pop("local_url")
+        self.assertNotIn("image", payload(warning=item)["data"])
+
     def test_image_unavailable_or_legacy(self):
         for extra in ({}, {"images": []}, {"images": None}, {"image_url": "/media/local/old.png"}, {"images": ["bad"]}, {"images": [{"url": "https://example.invalid/x.png", "content_type": "image/png"}]}, {"images": [{"url": "/media/local/../private.png", "content_type": "image/png"}]}):
             with self.subTest(extra=extra):
@@ -309,7 +320,7 @@ class NotificationTests(unittest.TestCase):
     def test_cancelled_warning_direct_calls_are_suppressed(self):
         for fields in (
             {"issue_type": "Alert", "phase": "cancelled", "severity_code": ["CAN"]},
-            {"issue_type": " Cancel ", "severity_code": ["CAN", "SEV"]},
+            {"issue_type": " Cancel ", "severity_code": ["CAN"]},
             {"phase": " CANCELLED "},
             {"issue_type": "Alert", "severity_code": [" can "]},
         ):
@@ -325,6 +336,7 @@ class NotificationTests(unittest.TestCase):
     def test_partial_cancellation_and_final_warning_direct_calls(self):
         for fields in (
             {"issue_type": "Alert", "phase": "cancelled", "severity_code": ["CAN", "SEV"]},
+            {"issue_type": " Cancel ", "phase": "cancelled", "severity_code": ["CAN", "SEV"]},
             {"issue_type": "Update", "phase": "cancelled", "severity_code": ["STR", "CAN", "GALE"]},
             {"issue_type": "Update", "phase": "final", "severity_code": ["BLWMIN"]},
             {"severity_code": ["CAN", None]},

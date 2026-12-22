@@ -9,11 +9,11 @@ blueprints through HACS. The two blueprints remain separate Home Assistant impor
 - The root `hacs.json` identifies the released `bom-alerts-card.js` and Australian audience.
 - The JavaScript is built from the tagged source and attached to a GitHub Release. It is
   not committed to `main`. The unbuilt default branch is hidden from HACS version selection.
-- The release also contains the two unchanged blueprint YAML files as optional downloads.
+- The release also contains the two version-matched blueprint YAML files as optional downloads.
   The tagged repository files can still be imported through the native blueprint GUI.
-- The Git tag (`vMAJOR.MINOR.PATCH`) is the distribution version. The private npm package
+- The Git tag (`vMAJOR.MINOR.PATCH` for stable, or `vMAJOR.MINOR.PATCH-beta.N` for testing) is the distribution version. The private npm package
   version is not used for HACS updates; the card build ID identifies compiled content. Keep the npm package version aligned when preparing a new tag, but no versioned JavaScript filename is needed.
-- `v1.0.0` is the intended first public version. Complete the [release assurance checklist](release-assurance.md) before claiming production readiness. Use a new version for changed source; never move an existing published tag or overwrite different published assets.
+- `v1.2.0-beta.1` is a testing prerelease only, not a production approval. The GitHub release workflow marks `-beta.N` tags as prereleases; an existing stable release stays independent. `v1.0.0` was the original first public release target. Complete the [release assurance checklist](release-assurance.md) before claiming production readiness. Use a new version for changed source; never move an existing published tag or overwrite different published assets.
 
 ## Prepare the repository
 
@@ -47,7 +47,7 @@ git tag -a v1.0.0 -m "Initial public HACS release"
 git push origin v1.0.0
 ```
 
-Confirm the working tree is clean before tagging. Do not create a GitHub release manually; the workflow creates it. Tag pushes run the same pipeline as the manual repair action. For new tagged source containing the browser test runner, browser regressions also run before publication. Ordinary branch pushes and pull requests do not publish a release.
+For this beta, use a new unused tag `v1.2.0-beta.1` and a matching package version instead; the workflow publishes the tagged artifacts as a GitHub prerelease. Confirm the working tree is clean before tagging. Do not create a GitHub release manually; the workflow creates it. Tag pushes run the same pipeline as the manual repair action. For new tagged source containing the browser test runner, browser regressions also run before publication. Ordinary branch pushes and pull requests do not publish a release.
 
 Open GitHub → **Actions → Publish release** and confirm both jobs succeed. Under **Releases**, the selected version must contain these three assets in addition to GitHub's automatic source archives:
 

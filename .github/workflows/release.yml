@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag (e.g. v1.0.0)
+        description: Existing release tag (e.g. v1.2.0-beta.1)
         required: true
         type: string
 
@@ -33,8 +33,8 @@ jobs:
       - name: Verify release tag
         shell: bash
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "::error::Use a version tag such as v0.9.1 or v1.0.0."
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::Use a stable v1.2.0 tag or a beta tag such as v1.2.0-beta.1."
             exit 1
           fi
           if [[ "$(git rev-list -n 1 "refs/tags/$RELEASE_TAG")" != "$(git rev-parse HEAD)" ]]; then
@@ -127,14 +127,18 @@ jobs:
             exit 0
           fi
           notes=()
-          if [[ "$RELEASE_TAG" == v0.* ]]; then
+          prerelease=()
+          if [[ "$RELEASE_TAG" == *-beta.* ]]; then
+            prerelease=(--prerelease)
+            notes=(--notes "Beta test release. Warning notification changes require Home Assistant and device verification before production use.")
+          elif [[ "$RELEASE_TAG" == v0.* ]]; then
             notes=(--notes "Development release for HACS installation and compatibility testing. Not the production-ready v1.0 release.")
           fi
           gh release create "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "$RELEASE_TAG" \
-            --generate-notes "${notes[@]}" \
+            --generate-notes "${prerelease[@]}" "${notes[@]}" \
             release-assets/bom-alerts-card.js \
             release-assets/BOM.Alerts.Companion.Send.Warning.Script.yaml \
             release-assets/BOM.Alerts.Companion.Monitor.Warnings.Automation.yaml

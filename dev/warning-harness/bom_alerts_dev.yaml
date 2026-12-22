@@ -20,6 +20,7 @@ input_select:
       - Restore flood and heatwave
       - Renew flood unchanged
       - Change flood safety advice
+      - New issue with safety advice
       - Heatwave hashed graphic
       - Heatwave changed graphic
       - Cancelled heatwave only
@@ -263,6 +264,15 @@ template:
                   TEST — Revised sample safety text only; not a live instruction.
                   • Avoid flooded crossings and follow actual road closures.
                   • Check alternate routes before travel.
+            New issue with safety advice:
+              - <<: *id002
+                issue_time: '2026-01-01T03:00:00Z'
+                warning_number: 9
+                phase: update
+                safety_advice: |-
+                  TEST — Revised sample safety text only; not a live instruction.
+                  • Avoid flooded crossings and follow actual road closures.
+                  • Check alternate routes before travel. Additional simulated road closure at Example Crossing.
             Heatwave hashed graphic:
               - *id002
               - <<: *id006
