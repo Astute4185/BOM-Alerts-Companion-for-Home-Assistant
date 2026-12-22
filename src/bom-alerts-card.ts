@@ -383,7 +383,7 @@ export class BomAlertsCard extends HTMLElement {
       heading.className = "warning-heading";
       if (config.show_warning_icons) {
         const warningTypeIcon = document.createElement("ha-icon");
-        warningTypeIcon.setAttribute("icon", warningIcon(warning.type));
+        warningTypeIcon.setAttribute("icon", warning.icon || warningIcon(warning.type));
         warningTypeIcon.setAttribute("aria-hidden", "true");
         heading.append(warningTypeIcon);
       }

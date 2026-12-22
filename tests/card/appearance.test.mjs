@@ -164,3 +164,14 @@ test("cancellations do not bypass source count or identity validation", () => {
     assert.equal(cardHidden(view, config, false), false);
   }
 });
+
+test("integration icon overrides the fallback without accepting unsafe icon values", () => {
+  const config = normalizeCardConfig({});
+  const record = warning("marine_wind_warning");
+  record.icon = "mdi:weather-windy";
+  let view = cardView(state("1", [record]));
+  assert.equal(statusIcon(view, config), "mdi:weather-windy");
+  record.icon = "not-an-icon";
+  view = cardView(state("1", [record]));
+  assert.equal(statusIcon(view, config), "mdi:alert-outline");
+});

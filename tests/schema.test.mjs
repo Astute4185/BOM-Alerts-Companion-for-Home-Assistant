@@ -26,6 +26,7 @@ for (const name of [
   "first-image-failed",
   "no-image",
   "enrichment-unavailable",
+  "integration-current-schema",
 ]) {
   test(`${name}: valid active list and planned field shapes`, () => {
     assert.equal(status(name), "active");
@@ -58,8 +59,11 @@ for (const name of [
       }
       if ("warning_number" in warning) assert.ok(Number.isInteger(warning.warning_number));
       for (const link of warning.reference_links ?? []) {
-        assert.equal(typeof link.title, "string");
-        assert.equal(typeof link.url, "string");
+        if (typeof link === "string") assert.match(link, /^https:\/\//);
+        else {
+          assert.equal(typeof link.title, "string");
+          assert.equal(typeof link.url, "string");
+        }
       }
       assert.ok(!("image_url" in warning));
       assert.ok(!("image_urls" in warning));
@@ -69,7 +73,13 @@ for (const name of [
         for (const image of warning.images) {
           assert.ok(Number.isInteger(image.sequence) && image.sequence > last);
           last = image.sequence;
-          assert.match(image.url, /^\/media\/local\//);
+          assert.match(
+            image.url,
+            /^(?:\/media\/local\/|https:\/\/api\.bom\.gov\.au\/apikey\/v1\/products\/)/,
+          );
+          if ("local_url" in image) assert.match(image.local_url, /^\/media\/local\//);
+          if ("cache_status" in image)
+            assert.ok(["cached", "unavailable"].includes(image.cache_status));
           assert.match(image.content_type, /^image\//);
           for (const field of ["title", "alt_text", "caption"]) {
             if (field in image) assert.equal(typeof image[field], "string");

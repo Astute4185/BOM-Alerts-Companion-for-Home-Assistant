@@ -4,7 +4,7 @@ An independent companion to the Bureau of Meteorology (BOM) integration for Home
 
 The project extends the existing warning sensor with configurable notifications, automation and interactive dashboard cards. It does not replace the BOM integration or make additional requests to BOM.
 
-> **Release status:** HACS packaging is available. Installation from the custom repository requires a published release containing `bom-alerts-card.js`. Native compatibility and catalogue acceptance remain subject to release testing.
+> **Release status:** `v1.2.0-beta.1` is a beta testing baseline, not a verified production release. HACS packaging is available, but Home Assistant native notifications and device behaviour still require acceptance testing. Install this beta only in a controlled test environment.
 
 ![Four BOM Alerts card modes rendered with synthetic flood-warning data in a standalone browser](docs/images/card-preview.png)
 

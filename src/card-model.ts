@@ -31,6 +31,7 @@ export const DETAIL_OPTIONS = [
 
 export const GRAPHIC_OPTIONS = [
   ["show_images", "Show warning graphics"],
+  ["prefer_cached_images", "Prefer cached images (fallback to online)"],
   ["slideshow", "Automatic slideshow"],
   ["show_image_captions", "Show image captions"],
   ["allow_full_size", "Allow full-size viewing"],
@@ -61,6 +62,7 @@ export interface CardConfig {
   collapse_safety_advice: boolean;
   show_river_heights: boolean;
   show_images: boolean;
+  prefer_cached_images: boolean;
   image_presentation: ImagePresentation;
   slideshow: boolean;
   slideshow_interval: number;
@@ -88,6 +90,7 @@ export interface CardLink {
 export interface CardWarning {
   id: string;
   type: string;
+  icon: string;
   title: string;
   summary: string;
   issueTime: string;
@@ -213,6 +216,7 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
     collapse_safety_advice: input.collapse_safety_advice === true,
     show_river_heights: input.show_river_heights !== false,
     show_images: input.show_images !== false,
+    prefer_cached_images: input.prefer_cached_images !== false,
     image_presentation: imagePresentation,
     slideshow: input.slideshow === true,
     slideshow_interval: interval,
@@ -254,9 +258,11 @@ function referenceLinks(value: unknown): CardLink[] {
   const links: CardLink[] = [];
   const seen = new Set<string>();
   for (const item of value) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const title = text(item.title);
-    const url = safeWarningUrl(item.url);
+    if (typeof item !== "string" && (!item || typeof item !== "object" || Array.isArray(item)))
+      continue;
+    const url = safeWarningUrl(typeof item === "string" ? item : item.url);
+    if (!url) continue;
+    const title = typeof item === "string" ? new URL(url).hostname : text(item.title);
     if (!title || !url || seen.has(url)) continue;
     seen.add(url);
     links.push({ title, url });
@@ -288,7 +294,9 @@ function isCancelled(warning: Record<string, unknown>): boolean {
   const allCancel =
     codes.length > 0 && codes.length === severity.length && codes.every((code) => code === "CAN");
   const mixedCancel = codes.includes("CAN") && !allCancel;
-  return issue === "cancel" || (!mixedCancel && (allCancel || phase === "cancelled"));
+  // An explicit cancellation phase can describe only some affected areas.
+  // Never discard an authoritative list record containing active severity codes.
+  return !mixedCancel && (issue === "cancel" || allCancel || phase === "cancelled");
 }
 
 /** Do not display all-clear when the entity or warning list is invalid. */
@@ -310,6 +318,7 @@ export function cardView(entity?: HassState): CardView {
     warnings.push({
       id,
       type: text(warning.type),
+      icon: validActiveIcon(text(warning.icon)) ? text(warning.icon) : "",
       title,
       summary: text(warning.summary) || text(warning.weather_situation) || text(warning.details),
       issueTime: text(warning.issue_time),
@@ -367,7 +376,7 @@ export function statusIcon(view: CardView, config: CardConfig): string {
   if (view.status === "unavailable") return "mdi:alert-circle-outline";
   if (view.status === "clear") return "mdi:check-circle-outline";
   if (config.active_icon) return config.active_icon;
-  const icons = new Set(view.warnings.map((warning) => warningIcon(warning.type)));
+  const icons = new Set(view.warnings.map((warning) => warning.icon || warningIcon(warning.type)));
   return config.show_warning_icons && icons.size === 1
     ? (icons.values().next().value ?? "mdi:alert-outline")
     : "mdi:alert-outline";

@@ -20,11 +20,15 @@ input_select:
       - Restore flood and heatwave
       - Renew flood unchanged
       - Change flood safety advice
+      - New issue with safety advice
       - Heatwave hashed graphic
       - Heatwave changed graphic
       - Cancelled heatwave only
       - Partial heatwave cancellation
       - Flood and cancelled heatwave
+      - Dual-source graphics (cached)
+      - Dual-source graphics (missing cache)
+      - Mixed-area cancellation issue
     icon: mdi:test-tube
 template:
   - triggers:
@@ -260,6 +264,15 @@ template:
                   TEST — Revised sample safety text only; not a live instruction.
                   • Avoid flooded crossings and follow actual road closures.
                   • Check alternate routes before travel.
+            New issue with safety advice:
+              - <<: *id002
+                issue_time: '2026-01-01T03:00:00Z'
+                warning_number: 9
+                phase: update
+                safety_advice: |-
+                  TEST — Revised sample safety text only; not a live instruction.
+                  • Avoid flooded crossings and follow actual road closures.
+                  • Check alternate routes before travel. Additional simulated road closure at Example Crossing.
             Heatwave hashed graphic:
               - *id002
               - <<: *id006
@@ -291,6 +304,42 @@ template:
             Flood and cancelled heatwave:
               - *id002
               - *cancelled_heatwave
+            # Both URLs deliberately point to DIFFERENT LOCAL synthetic PNGs.
+            # Browser tests cover remote BoM URLs without sending live requests.
+            Dual-source graphics (cached):
+              - <<: *heatwave_text
+                icon: mdi:weather-sunny-alert
+                reference_links:
+                  - https://example.invalid/heat-preparedness
+                images:
+                  - sequence: 1
+                    url: /media/local/bom_alerts_dev/frame2.png
+                    local_url: /media/local/bom_alerts_dev/frame1.png
+                    cache_status: cached
+                    content_type: image/png
+                    title: TEST — two synthetic image sources
+                    caption: Local cache shows frame 1; primary shows frame 2.
+            Dual-source graphics (missing cache):
+              - <<: *heatwave_text
+                icon: mdi:weather-sunny-alert
+                reference_links:
+                  - https://example.invalid/heat-preparedness
+                images:
+                  - sequence: 1
+                    url: /media/local/bom_alerts_dev/frame2.png
+                    local_url: /media/local/bom_alerts_dev/does-not-exist.png
+                    cache_status: cached
+                    content_type: image/png
+                    title: TEST — missing cached source
+                    caption: Simulated cache failure falls back to frame 2.
+            Mixed-area cancellation issue:
+              - <<: *heatwave_text
+                icon: mdi:weather-sunny-alert
+                issue_type: Cancel
+                phase: cancelled
+                severity_code:
+                  - CAN
+                  - SEV
       - variables:
           warning_list: '{{ scenarios.get(scenario, []) }}'
     sensor:

@@ -1,0 +1,47 @@
+{
+  "entity_id": "sensor.synthetic_bom_warnings",
+  "state": "1",
+  "attributes": {
+    "response_timestamp": "2026-01-01T00:05:00Z",
+    "copyright": "Synthetic fixture \u2014 no live BOM content",
+    "attribution": "Synthetic fixture",
+    "warnings": [
+      {
+        "id": "TEST_INTEGRATION_001",
+        "type": "heatwave_warning",
+        "title": "Synthetic heatwave warning",
+        "short_title": "Heatwave Warning",
+        "state": "QLD",
+        "warning_group_type": "major",
+        "issue_time": "2026-01-01T00:00:00Z",
+        "expiry_time": "2026-01-02T00:00:00Z",
+        "phase": "cancelled",
+        "summary": "Synthetic heatwave summary.",
+        "enrichment_status": "complete",
+        "images": [
+          {
+            "sequence": 1,
+            "url": "https://api.bom.gov.au/apikey/v1/products/IDQ21047",
+            "local_url": "/media/local/bom_alerts_dev/frame1.png",
+            "cache_status": "cached",
+            "content_type": "image/png",
+            "title": "Synthetic integration frame"
+          },
+          {
+            "sequence": 3,
+            "url": "https://api.bom.gov.au/apikey/v1/products/IDQ21048",
+            "cache_status": "unavailable",
+            "content_type": "image/png"
+          }
+        ],
+        "icon": "mdi:weather-sunny-alert",
+        "issue_type": "Alert",
+        "severity_code": ["SEV", "CAN"],
+        "reference_links": [
+          "https://example.invalid/heat-preparedness",
+          "https://example.invalid/more"
+        ]
+      }
+    ]
+  }
+}

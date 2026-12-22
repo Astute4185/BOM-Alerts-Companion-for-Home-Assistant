@@ -49,7 +49,7 @@ class DevHarnessTests(unittest.TestCase):
                     self.assertIn("TEST", w["short_title"])
                     self.assertNotIn("image_url", w)
                     self.assertNotIn("image_urls", w)
-                    urls = [link["url"] for link in w.get("reference_links", [])]
+                    urls = [link if isinstance(link, str) else link["url"] for link in w.get("reference_links", [])]
                     if "warning_url" in w:
                         urls.append(w["warning_url"])
                     for url in urls:
@@ -72,6 +72,32 @@ class DevHarnessTests(unittest.TestCase):
         partial = snapshot("Partial enrichment")["attributes"]["warnings"][0]
         for field in ("summary", "details", "safety_advice", "warning_url", "reference_links"):
             self.assertNotIn(field, partial)
+
+    def test_card_schema_and_offline_source_switching(self):
+        dual = snapshot("Dual-source graphics (cached)")["attributes"]["warnings"][0]
+        missing = snapshot("Dual-source graphics (missing cache)")["attributes"]["warnings"][0]
+        mixed = snapshot("Mixed-area cancellation issue")["attributes"]["warnings"][0]
+        self.assertEqual(dual["icon"], "mdi:weather-sunny-alert")
+        self.assertEqual(dual["reference_links"], ["https://example.invalid/heat-preparedness"])
+        self.assertEqual(dual["images"][0]["cache_status"], "cached")
+        self.assertNotEqual(dual["images"][0]["url"], dual["images"][0]["local_url"])
+        for key in ("url", "local_url"):
+            source = DEV / dual["images"][0][key].removeprefix("/media/local/").replace("bom_alerts_dev/", "media/bom_alerts_dev/")
+            self.assertTrue(source.is_file(), source)
+        self.assertNotEqual(missing["images"][0]["url"], missing["images"][0]["local_url"])
+        self.assertEqual(mixed["issue_type"], "Cancel")
+        self.assertEqual(mixed["severity_code"], ["CAN", "SEV"])
+        self.assertEqual(snapshot("Mixed-area cancellation issue")["state"], "1")
+        self.assertEqual(events(snapshot("Clear warnings"), snapshot("Mixed-area cancellation issue")),
+                         [("new", mixed["id"])])
+
+    def test_dual_source_notification_uses_cached_local_url(self):
+        item = snapshot("Dual-source graphics (cached)")["attributes"]["warnings"][0]
+        data = evaluate(warning=item)[0][1]["data"]
+        self.assertEqual(data["image"], item["images"][0]["local_url"])
+        missing = snapshot("Dual-source graphics (missing cache)")["attributes"]["warnings"][0]
+        self.assertEqual(evaluate(warning=missing)[0][1]["data"].get("image"), missing["images"][0]["local_url"])
+        # The script validates paths, not file existence. HA media serving is a runtime check.
 
     def test_dashboard_controls_only_target_test_helper(self):
         dashboard = yaml.safe_load((DEV / "dashboard.yaml").read_text(encoding="utf-8"))
@@ -150,12 +176,17 @@ class DevHarnessTests(unittest.TestCase):
         flood, heat = "TEST_FLOOD_001", "TEST_HEAT_003"
         for before, after, expected in (
             ("Update flood warning", "Renew flood unchanged", []),
-            ("Renew flood unchanged", "Change flood safety advice", [("updated", flood)]),
+            ("Renew flood unchanged", "Change flood safety advice", []),
+            ("Change flood safety advice", "New issue with safety advice", [("updated", flood)]),
             ("Heatwave with graphics", "Heatwave hashed graphic", []),
-            ("Heatwave hashed graphic", "Heatwave changed graphic", [("updated", heat)]),
+            ("Heatwave hashed graphic", "Heatwave changed graphic", []),
         ):
             with self.subTest(before=before, after=after):
                 self.assertEqual(events(snapshot(before), snapshot(after)), expected)
+        self.assertEqual(events(snapshot("Renew flood unchanged"), snapshot("Change flood safety advice"),
+                                require_new_issue_for_updates=False), [("updated", flood)])
+        self.assertEqual(events(snapshot("Heatwave hashed graphic"), snapshot("Heatwave changed graphic"),
+                                require_new_issue_for_updates=False), [("updated", heat)])
         for scenario in ("Heatwave hashed graphic", "Heatwave changed graphic"):
             image = snapshot(scenario)["attributes"]["warnings"][-1]["images"][0]
             asset = DEV / "media/bom_alerts_dev" / image["url"].rsplit("/", 1)[-1]
@@ -168,9 +199,10 @@ class DevHarnessTests(unittest.TestCase):
         self.assertEqual(events(before, after), [])
         recovered = snapshot("Restore flood and heatwave")
         expected = [("new", "TEST_FLOOD_001"), ("new", "TEST_HEAT_003")]
-        self.assertEqual(events(after, recovered), expected)
-        self.assertEqual(events(after, recovered, resend_on_recovery=False), [])
-        self.assertEqual(events(None, recovered, startup=True), expected)
+        self.assertEqual(events(after, recovered), [])
+        self.assertEqual(events(after, recovered, resend_on_recovery=True), expected)
+        self.assertEqual(events(None, recovered, startup=True), [])
+        self.assertEqual(events(None, recovered, startup=True, resend_on_recovery=True), expected)
 
     def test_image_assets_and_notification_payload(self):
         for scenario in ("Single heatwave graphic", "Heatwave with graphics", "First graphic missing", "Middle graphic missing"):
