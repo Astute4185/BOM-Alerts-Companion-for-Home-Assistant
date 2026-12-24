@@ -1,4 +1,4 @@
-# v1.2.0-beta.2 — named-location filtering
+# v1.2.0-beta.2 — named-location filtering and integration-driven notification icons
 
 **Status:** beta testing; not validated against a native HA/mobile runtime.
 
@@ -11,10 +11,10 @@ warning text only, not a spatial geometry/point-in-polygon check.
 The card editor offers two multiline fields in every presentation mode. Valid warning
 snapshots with no matches display a distinct scope message. The monitor automation applies
 the same matching rules to old and new warning snapshots, including clear/new transitions
-when a warning leaves or enters scope. The standalone notification script is unchanged.
-The integration is unchanged, including image storage and media-source handling.
+when a warning leaves or enters scope. The standalone notification script also forwards valid `warning.icon` values from the BoM integration on new/updated alerts, rather than maintaining a separate type-to-icon fallback. Resolved alerts retain `mdi:check-circle`; clear commands include no icon. Notification colours remain independently configurable.
+The BoM integration is unchanged, including image storage and media-source handling. For instance, an integration `local_url` beginning `/media/media/` is valid when `media` is the HA media directory identifier; the companion does not require `/media/local/`. See [integration compatibility](integration-compatibility.md).
 
-Development package and dashboard: three synthetic named-location scenarios, expanded
+Development package and dashboard: three synthetic named-location scenarios and a marine-icon regression case, expanded
 card/automation regression coverage. Tests use synthetic text and do not call the BoM API.
 
 **Caveat:** A regional warning may cover a selected town without naming it. An excluded

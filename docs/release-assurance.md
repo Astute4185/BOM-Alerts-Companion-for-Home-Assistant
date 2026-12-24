@@ -37,6 +37,7 @@ This is a maintainer checklist, not a claim that all acceptance tests passed. Ke
 | R11 | Audit repository history and assets for private/restricted data; dependencies and CI | Pending |
 | R12 | Record tested HA/HACS/integration versions; set minimum HA only after evidence | Pending |
 | R13 | HACS validation passes without ignored checks | Pending |
+| R14 | Upstream `warning.icon` matches outgoing notification icon, except resolved/clear; custom media identifier and online/cached fallbacks tested | Pending |
 
 ## Default HACS catalogue
 

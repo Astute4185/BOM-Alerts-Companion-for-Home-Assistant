@@ -1,5 +1,7 @@
 # Development-only warning harness
 
+This is a **synthetic companion test environment**, separate from the [upstream BoM integration](https://github.com/bremor/bureau_of_meteorology). It does not modify live sensors or retrieve live BoM warnings. Start with the [integration compatibility guide](../../docs/integration-compatibility.md) for production data ownership and image paths.
+
 This harness exercises the existing notification script and automation through the real Home Assistant state-change lifecycle. It requires no live BOM data and never writes to the production warning sensor. It is not part of the end-user distribution. Keep it on the development branch or in the repository's `dev/` area only.
 
 ## Files
@@ -33,6 +35,8 @@ In Developer tools > States, confirm that both expected entity IDs exist and the
 Find the configured `local` media directory. With the default mapping, copy `media/bom_alerts_dev/` into `/media/` (the resulting directory is `/media/bom_alerts_dev/`, not `/config/www/`). In a container, copy to the host directory mounted at the configured media path. Check that HA can read the files. The expected URLs are `/media/local/bom_alerts_dev/frame1.png`, `frame2.png`, `frame3.png`, and the two SHA-256-prefix PNG files supplied for the new graphic change scenarios. Copy the two new files alongside the original assets when upgrading.
 
 If your installation uses a custom media identifier instead of `local`, either use the existing mapping and adjust the media URLs in the package to match it (search ` /media/local/` or `/media/local/`), or configure a separate supported `local` mapping using your normal HA configuration process. Do not overwrite existing media mappings or directories. Use the Media browser to confirm that the images display. Do not use the image scenarios before this step succeeds. Text-only scenarios can be used without the assets.
+
+**Custom media directories:** The synthetic fixture files must be placed under the configured Home Assistant media root. With `homeassistant.media_dirs: {media: /mnt/metadata}` they physically live in `/mnt/metadata/bom_alerts_dev/` and are served through `/media/media/bom_alerts_dev/`. Some existing synthetic fixtures are intentionally written using the default `/media/local/` URL: to run those unchanged, provide a corresponding `local` mapping or adapt only the synthetic fixture URLs. Do not move production BoM cache files or assume the card hardcodes `/media/local/`.
 
 ## v0.5 card testing upgrade
 

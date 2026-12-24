@@ -1,76 +1,52 @@
-# Local development — Phase 1
+# Development and validation
+
+BOM Alerts Companion is a TypeScript dashboard card plus two Home Assistant YAML blueprints, not an alternate implementation of the [BoM integration](https://github.com/bremor/bureau_of_meteorology). Work in the **companion repository root**. The integration maintains the warning sensor, enrichment and graphic cache; the companion handles presentation and notification decisions. See [integration compatibility](integration-compatibility.md) and the [development harness](../dev/warning-harness/README.md).
 
 ## Prerequisites
 
-- Git, VS Code and Node.js 24 LTS recommended (Node 22 also supported for this foundation).
-- Open the cloned `Astute4185/BOM-Alerts-Companion-for-Home-Assistant` repository in VS Code, not the archive or its parent directory. If `code` is on PATH, run `code .` from the repository root.
-- If prompted, review and trust the workspace. Install recommended extensions from the Extensions view (`@recommended`): YAML, EditorConfig, GitHub Pull Requests, ESLint and Prettier. TypeScript support is already built into VS Code.
+- Node.js 22+ and npm; the committed lockfile is authoritative.
+- Python 3 for offline blueprint tests (install the declared test requirements).
+- Home Assistant with the BoM warnings sensor for **runtime** acceptance; synthetic fixtures are used for CI and local tests.
+- Chromium through Playwright for browser smoke tests.
 
-## Apply this package
+## Build and checks
 
-Extract the ZIP into a temporary folder first. Review existing `.gitignore`, `package.json`, `.vscode` and CI files before copying the package contents into the repository root. If you already ran `npm init` or installed Lit, Vite or Vitest, keep any dependencies/scripts you need and merge the supplied package fields; do not overwrite unrelated changes. Existing `README.md` and `LICENSE` are deliberately not replaced. Optional project introduction below.
+```bash
+npm ci
+npm run lint
+npm run format:check
+npm run typecheck
+npm test
+npm run build:card             # writes dist/bom-alerts-card.js
+npm run test:bundle
+npm run check                  # Node lint, format, types, tests, bundle
+npm run test:coverage
 
-Keep the package `type` set to `module`, the supplied check scripts and TypeScript dependency. The first phase uses Node's built-in test runner; Lit/Vite can be added or kept for the card phase. No separate test runner is required yet.
+python -m pip install -r tests/blueprints/requirements.txt
+python -B -m unittest discover -s tests/blueprints -v
 
-Run from the VS Code integrated terminal (PowerShell or bash):
+python -m pip install -r tests/card/requirements.txt
+python -m playwright install chromium
+python tests/card/run-browser.py
 
-```sh
-node --version
-npm --version
-git status --short
-npm install
-npm run format
-npm run check
+git diff --check
 ```
 
-`npm install` creates or updates `package-lock.json`. Commit the resulting lockfile, not `node_modules`. CI uses `npm ci`, so the lockfile must be committed before pushing. No registry connection was available in the generation environment, so a lockfile was not fabricated.
+To apply formatting deliberately, use `npm run format`, then review the diff before committing. The format script covers TypeScript/tests/configuration/blueprint YAML, **not** general Markdown docs. `npm run check` builds the release JS; do not confuse that with updating Home Assistant's already loaded dashboard resource.
 
-Use `Ctrl+Shift+P` (macOS: `Cmd+Shift+P`), run **TypeScript: Select TypeScript Version**, then **Use Workspace Version** after npm installation. `Ctrl+Shift+B` runs all checks; **Tasks: Run Task** provides individual typecheck and test commands. The Problems panel shows compiler errors and the terminal shows test results. `npm run check` is the same entry point used by CI.
+## Development sensor and media fixtures
 
-## Quality checks
+Install `dev/warning-harness/bom_alerts_dev.yaml` as a Home Assistant package and select `input_select.bom_alerts_dev_scenario`. The test sensor is `sensor.bom_alerts_dev_warnings`. Use the supplied development dashboard and the dedicated DEV monitor blueprint for notifications; do not point a production automation at this synthetic sensor.
 
-Run `npm run format` once after applying the quality tooling update: the original foundation files were not formatted with Prettier. Review the resulting diff before committing. Formatting covers source, tests, JSON configuration, CI workflows and future blueprint YAML; existing design documents and unrelated repository files are outside the scripted formatting scope.
+The test graphics live in `dev/warning-harness/media/bom_alerts_dev/` in the repository. Copy them into the **physical HA media root** under `bom_alerts_dev/`. If your HA media directory is `media: /mnt/metadata`, copy into `/mnt/metadata/bom_alerts_dev/`, not `/config/www/`; the served URL begins `/media/media/bom_alerts_dev/`. Some synthetic fixtures intentionally use `/media/local/bom_alerts_dev/` and therefore require the corresponding `local` media mapping or path adaptation in a custom-media-only installation. Production cached graphics stay in the integration-managed `bureau_of_meteorology/<entry-hash>/` directory.
 
-| Command | Purpose |
-| --- | --- |
-| `npm run lint` | ESLint recommended JavaScript and TypeScript rules; warnings fail the command. |
-| `npm run lint:fix` | Apply safe ESLint autofixes; review the diff. |
-| `npm run format` | Format supported files with Prettier. |
-| `npm run format:check` | Read-only formatting gate, including YAML parsing. |
-| `npm run typecheck` | TypeScript checks including the compile-only fixture tests. |
-| `npm test` | Compile the contract and run all `tests/**/*.test.mjs` tests. |
-| `npm run test:coverage` | Run tests with built-in Node coverage for compiled production JavaScript. |
-| `npm run check` | Run lint, formatting, typecheck and tests; same gate as CI. |
+The DEV cases cover new/revised/cleared warnings, enrichment changes, mixed-area cancellations, named-place filtering, cached/online sources and integration-published marine icons. They do not call the real BoM API. Manual HA and Android/iOS acceptance is required before removing beta status.
 
-Coverage is informational for now; do not set arbitrary thresholds based only on the foundation. Prettier checks YAML syntax and formatting but does not validate Home Assistant blueprint semantics or Jinja; add native HA validation and runtime tests when the first blueprint is introduced. No additional test framework or pre-commit hook is required.
+## Change ownership and PR discipline
 
-The registry was inaccessible during preparation of the quality update, so ESLint and Prettier could not be executed here. Run `npm install`, `npm run format`, `npm run check` and `npm run test:coverage` locally, then commit the updated lockfile and any reviewed formatting changes. The existing CI workflow automatically uses the expanded `check` script.
+- **Integration:** API access, warning identity/list fields, optional enrichment, `icon`, `images`, media storage and access policy.
+- **Companion card:** Warning display, named-place filtering, cached/online source preference and HA media-source resolution.
+- **Monitor blueprint:** Filter scope, snapshot lifecycle comparison, deduplication/recovery and script calls.
+- **Send Warning script:** Message formatting, supplied icon forwarding, local-only attachments, recipient actions and tags.
 
-## Git workflow
-
-If not already on a feature branch:
-
-```sh
-git switch -c feature/project-foundation
-```
-
-Review and stage only the intended files (including any merged changes to shared files):
-
-```sh
-git status --short
-git diff
-git add .gitignore .editorconfig eslint.config.mjs .prettierrc.json .vscode .github/workflows/ci.yml package.json package-lock.json tsconfig.json tsconfig.test.json src tests docs/development.md docs/data-schema.md
-git diff --cached --stat
-git commit -m "Establish BOM Alerts Companion project foundation"
-git push -u origin feature/project-foundation
-```
-
-Open a pull request into `main` and check the Foundation checks workflow. If the branch already exists, switch to it instead of recreating it. The project is not installable through HACS yet; no card bundle, automation or notification script is delivered in this phase.
-
-## Suggested README introduction
-
-**BOM Alerts Companion for Home Assistant** is an independent companion to the Bureau of Meteorology integration, providing GUI-configurable warning notifications, automations and dashboard cards. It is not an official Bureau of Meteorology product or a replacement integration. Native Home Assistant dashboards are the primary target; Bubble Card and other custom layouts are optional compatibility targets.
-
-## Next feature
-
-After the foundation PR passes, start `feature/notification-template` (v0.2). Keep recipients and dashboard destination in the calling automation; design the reusable notification script to receive the warning and routing inputs. Validate actual Home Assistant blueprint and Companion App capabilities before implementing those features.
+Test a consumer change using the actual warning sensor schema and synthetic fixtures. Do not duplicate integration networking/caching in the companion. Capture exact CI commands and native test outcomes in the PR; do not label checks as passed if unrun. Never commit real warning media, tokens, signed media URLs or identifiable device details.

@@ -1,119 +1,54 @@
-# BOM Alerts Companion — v0.2 notification template
+# Notification script — v1.2.0-beta.2
 
-## Scope
+The **Send Warning (Script)** blueprint formats and dispatches one warning received from the Monitor Warnings automation. It does **not** retrieve warning data from BoM or poll Home Assistant sensors itself. It can be reused across locations and automations. The warning sensor is provided by [bremor/bureau_of_meteorology](https://github.com/bremor/bureau_of_meteorology); see the [integration compatibility guide](integration-compatibility.md) for sensor, media and icon contracts.
 
-This reusable Home Assistant script blueprint formats and sends one warning per call. It is independent of the dashboard card and does not poll BOM or decide when a warning starts, changes or resolves. The [v0.3 automation](notification-automation.md) owns those decisions and configures Home Assistant people, their explicit Companion App notification actions and an optional dashboard destination once. It passes the configured destinations into this script. No account-to-device mapping is assumed or implemented in this script.
+## Setup and presets
 
-The script uses the v0.1 synthetic fixtures and the image schema amendment v2. Enrichment is optional; the existing base warning data remains usable. It does not read the obsolete `image_url` or `image_urls` attributes.
+Import `blueprints/script/BOM.Alerts.Companion.Send.Warning.Script.yaml`, create a script, then select its **Presentation**, **Use warning-specific icons**, **Use warning-specific colours**, title prefix and notification namespace. The preferred installation path is the Home Assistant blueprint GUI, not editing the YAML directly. Keep the automation blueprint at the same companion release version.
 
-## GUI setup and test
-
-1. In `Astute4185/BOM-Alerts-Companion-for-Home-Assistant` on GitHub, open `blueprints/script/BOM.Alerts.Companion.Send.Warning.Script.yaml` on the branch or tag you want to install and copy the file URL. Use that actual URL in Home Assistant **Settings → Automations & scenes → Blueprints → Import Blueprint**. Alternatively, copy the YAML file to the HA configuration directory under `blueprints/script/ha-bom-alerts-extended/` and reload scripts. Do not edit the YAML.
-2. Create a script from **BOM Alerts Companion — Send Warning (Script)**. Name it `BOM Alerts Companion Send Warning`, then select Compact, Standard or Detailed, and optionally change the title prefix or namespace. The namespace must remain stable across calls; distinguish servers if one phone is registered with multiple servers.
-3. Open **Developer tools → Actions** and find the new script by name. For the standalone development test, enter an explicit Companion App action in Notification destinations (find the exact `notify.mobile_app_...` action in the action picker and copy its identifier). Add one entry per test device. Do not use a generic broadcast service. For routine use, configure recipients in the v0.3 automation rather than in this script.
-4. Optionally enter a real dashboard/view path, such as `/dashboard-weather/warnings`, copied from the address bar without the server URL. A simple fragment, e.g. `/dashboard-weather/warnings#bom`, is accepted, but Bubble pop-up navigation must be tested separately. Select New and enable Send synthetic test notification. Leave Warning data and Warning location blank. Run the action.
-5. Confirm the phone receives a clearly labelled TEST notification. If a dashboard link is configured, tap its body and the View warnings button separately; confirm each opens the same configured view. Otherwise verify normal app tap behaviour. Repeat on Android and iOS. Verify that the intended user can access the view. Repeat the test and check that it replaces the previous test notification.
-6. To remove it, run again with Test mode enabled, the same destinations and Clear selected. This uses the same isolated test tag. Mobile OS restrictions may delay or prevent clearing.
-
-The test payload contains synthetic text only; it neither queries BOM nor requires an active warning. To validate images, use a permitted synthetic PNG stored in a configured HA media directory. Call the script with a synthetic warning dictionary using `images: [{sequence: 1, url: /media/local/...png, content_type: image/png}]` and a test source sensor. The fixture paths in the repo are illustrative, not real served images. Verify the attachment over both local and remote Companion App connections. Do not use restricted live bulletins.
-
-## Presentation presets
-
-| Preset | Content |
+| Preset | Message content |
 | --- | --- |
-| Compact | Warning title and optional summary; no image or additional detail. |
-| Standard | Title, optional summary, safety advice, issue time in server local time, next issue and first available image. |
-| Detailed | Standard plus weather situation, details and validity period where supplied. |
+| Compact | Title and optional summary; no image. |
+| Standard | Title, summary, safety advice, issue time, next update and first supported local image when provided. |
+| Detailed | Standard plus supplied weather situation, details and validity information. |
 
-When a dashboard path is provided, the body tap uses `url` (iOS) and `clickAction` (Android), with the same relative dashboard path. View warnings uses the same URI. If the path is blank, these fields and the View warnings button are omitted. Official warning is an additional URI action when the source supplies a syntactically valid HTTPS URL. The integration is responsible for the provenance of that URL. The script does not fetch it. URI action behaviour and multiple URI buttons on iOS require device verification. Notification length and rendering are subject to OS limits; a detailed notification is not a replacement for the complete warning bulletin.
+Missing optional content is omitted. Long alerts may be shortened by the OS; do not use notifications as a substitute for the complete official warning.
 
-## Warning icons and colours
+## Integration-driven icons and independent colours
 
-Two independent script blueprint settings, **Use warning-specific icons** and
-**Use warning-specific colours**, default to enabled. Existing scripts inherit
-these defaults when the updated blueprint is loaded. Disable either setting in
-the script editor to omit the corresponding payload field. No automation inputs
-or changes to the calling contract are required.
+With **Use warning-specific icons** enabled (default), `warning.icon` is the **only** source of a new/updated notification's custom icon. A syntactically valid `mdi:` slug such as `mdi:weather-windy` is forwarded unchanged as `data.notification_icon`. If the integration supplies no valid icon, this field is **omitted**; the script does not infer a substitute from `type`.
 
-For new and updated notifications, the script reads `warning.icon` directly
-from the warning sensor. If it is a syntactically valid Material Design Icon
-(e.g. `mdi:weather-windy`) it passes the same value as `data.notification_icon`.
-If the integration does not supply a valid icon, the script omits the field
-rather than trying to guess from `type`. Resolved notifications use
-`mdi:check-circle` and clear notifications contain only their tag.
+Resolved warnings deliberately use `mdi:check-circle`, and `clear_notification` commands contain only the tag. The **Use warning-specific colours** setting controls a separate type-based Android `color` value; disabling or changing colours does not alter icon selection. Different Android/iOS versions may ignore or display these fields differently. Mobile rendering needs native validation.
 
-Notification colours remain a separate type-based mapping with a generic
-fallback. Synthetic test notifications explicitly include `mdi:water-alert`.
-The icon affects the Android status bar and may be rendered differently by iOS;
-notification images and OS-specific rules can affect its presentation. Other
-notification content, tagging, actions and navigation are unchanged.
+## Script call contract
 
-Retest with the development harness: clear warnings, new flood warning, update
-flood warning, add heatwave warning, heatwave with graphics (if media is
-installed), resolve flood and clear warnings. Enable resolved notifications
-for the resolved icon test, then disable them and retest clearing. Verify the
-status bar and payload, not a guaranteed colour change in the notification shade.
-Test each toggle independently; existing notifications may retain old styling
-until replaced or dismissed. See the [Companion notification documentation](https://companion.home-assistant.io/docs/notifications/notifications-basic/).
-
-## Calling contract used by v0.3
-
-Use the created script entity directly and pass the following fields as action data. Direct invocation waits for the script sequence to finish; delivery receipt is not guaranteed.
-
-| Field | Type | Required / default |
+| Field | Input | Default/usage |
 | --- | --- | --- |
-| `notification_services` | List of `notify.mobile_app_*` action names | Optional; defaults to `[]` (no mobile delivery). Explicit resolved destinations only. |
-| `dashboard_path` | HA-relative path | Optional; defaults to an empty string. |
-| `source_entity` | Sensor entity ID | Required except synthetic test. |
-| `warning` | Single warning mapping | Required except synthetic test; nonempty string ID required. |
+| `notification_services` | List of explicit `notify.mobile_app_*` action names | `[]`, skips mobile delivery. |
+| `dashboard_path` | HA-relative view path | Empty = normal app tap behaviour. |
+| `source_entity` | Source warnings sensor entity ID | Required for live warnings; test mode uses isolated identity. |
+| `warning` | Single warning mapping, including `id` | Required for live events; optional in synthetic test mode. |
 | `warning_event` | `new`, `updated`, `resolved`, `clear` | `new`. |
-| `include_summary` | Boolean | true. |
-| `include_safety_advice` | Boolean | true. |
-| `include_image` | Boolean | true. |
-| `replace_previous` | Boolean | true. |
-| `test_mode` | Boolean | false; synthetic new and clear only. |
+| `include_summary`, `include_safety_advice`, `include_image` | Booleans | `true`. |
+| `replace_previous` | Boolean | `true`, supplies stable replacement tag. |
+| `test_mode` | Boolean | `false`, produces an isolated synthetic test message. |
 
-The caller is responsible for verifying selected users and mapping them to their actual registered destinations. The script deduplicates destinations, rejects invalid service names before sending, and attempts each explicitly supplied destination independently. HA logs dispatch failures; the script does not report delivery receipts or silently fall back to a broadcast. The selected recipients' access to the dashboard is a setup/runtime check, not inferred from the path.
+The automation supplies these values. The script validates and deduplicates recipients; it does not infer device ownership from Home Assistant person IDs. Failures appear in script/automation traces and HA logs rather than guaranteed device delivery receipts.
 
-The notification group uses a readable label (`BOM Weather Warnings — <sensor name>` or `BOM Weather Warnings — Test`), derived from the source entity ID; a non-default namespace is appended to distinguish servers or test environments. The tag retains its original stable identity scoped by namespace, test/live, source entity and warning ID. No custom notification channel is created. When upgrading from the old group format, dismiss existing BOM test notifications before retesting: the Companion App cautions against reusing a tag in a different group. A revision changes the message but not the tag. Resolved notifications omit stale images and official links. Clear uses Companion's `clear_notification` command with the stable tag. If replacement is disabled, notifications are untagged and cannot be reliably cleared; the v0.3 automation accounts for this. Test notifications are always tagged separately so they can be cleared. Queue mode preserves call order; maximum queued/running runs is 50, a provisional resource limit. No critical alerts or acknowledgement are implemented.
+## Navigation, tags and clearing
 
-The attachment is selected from `images[0]`, even when sequence is not 1. The collection is assumed to be ordered by the integration. Missing, malformed or unsupported image metadata yields a text-only notification. Only relative `/media/` paths with a simple safe path shape and PNG/JPEG/GIF MIME types are accepted. No remote fetch, base64, or legacy aliases. Media availability and authentication are not proved by the offline tests.
+When configured, a HA-relative dashboard path is sent for the mobile notification body tap (`url`/`clickAction`) and a **View warnings** action. A safe supplied `warning_url` may add a separate **Official warning** action. A dashboard link is not the public BoM warning page. Resolved messages omit obsolete graphics and official warning links.
 
-## Local validation
+Tags identify a warning by namespace, source entity and warning ID. Updating a warning should **replace** its previous tagged message on supported devices, but replacement is not guaranteed silent. A `clear` event issues `clear_notification` for the known tag. With replacement disabled, untagged messages cannot reliably be cleared. Avoid multiple automations delivering the same warning to the same phone. Notification groups may differ across older releases; dismiss obsolete grouped notifications when upgrading.
 
-The existing npm quality checks remain unchanged. Add the offline blueprint suite using Python 3.12 (also tested with the available local Python). On Windows PowerShell:
+## Local image attachments (not online image fallback)
 
-```powershell
-py -3 -m venv .local/venv
-.local/venv/Scripts/python.exe -m pip install -r tests/blueprints/requirements.txt
-.local/venv/Scripts/python.exe -B -m unittest discover -s tests/blueprints -v
-npm run format
-npm run check
-```
+The script selects the first record in the ordered `warning.images` array, with a supported PNG/JPEG/GIF MIME and safe local `/media/<identifier>/...` path. It prefers `local_url`, then accepts a legacy local-only `url`. The script **does not** send a remote BoM product URL as a mobile attachment, does not download it, and cannot verify that a valid-looking local path is still readable. A phone may therefore receive text only while the dashboard card can display the same warning using online fallback.
 
-On Linux/macOS use `python3 -m venv .local/venv` and `.local/venv/bin/python` instead. The separate **Blueprint checks** CI workflow runs the Python suite; **Foundation checks** continues to run `npm run check`. No npm dependency or lockfile change is needed. `-B` prevents Python bytecode files in the repo. The existing `.local/` gitignore entry covers the virtual environment.
+For custom media configuration (`media: /mnt/metadata`), the integration-produced `/media/media/bureau_of_meteorology/...png` form is correct. See [Integration compatibility](integration-compatibility.md#graphics-source-url-cache-and-media-identifier). Older fields `image_url` / `image_urls` are not supported.
 
-Tests load the actual YAML with a safe `!input` loader, reject duplicate keys, render its Jinja templates using native values, substitute a small number of HA helpers and inspect the resulting action payloads. This validates template behaviour and YAML structure but is not native HA schema validation, a script engine test, a security audit or device delivery testing.
+## Testing
 
-## Release checklist (pending runtime validation)
+Run `python -B -m unittest discover -s tests/blueprints -v` for YAML/Jinja regression tests and `npm run check` for the card and bundle. Use the [development harness](../dev/warning-harness/README.md) for synthetic new, updated, resolved, clear, image and marine-icon scenarios. Check the actual script trace's `data.notification_icon` and `data.image`, then verify native Android/iOS delivery, replacement, clearing, navigation, grouping and attachment access. Offline tests do not emulate the mobile OS or certify Home Assistant runtime compatibility.
 
-- Import the blueprint and create a script in HA without YAML edits; minimum HA version 2025.1 is provisional until import is tested.
-- Test omitted dashboard link, empty destination list, invalid dashboard path, invalid service, duplicate destinations, failed device delivery and two registered devices without unintended sends.
-- Confirm all three presets, synthetic test isolation, missing optional fields, new/updated/resolved/clear calls and tag/group behaviour.
-- Verify actual Android/iOS delivery, tap navigation, both URI buttons, notification replacement and clearing, including multiple connected servers if relevant.
-- Validate authenticated synthetic media, first available frame and missing-file behaviour.
-- Run native HA configuration validation and inspect the script trace. Run npm checks and both CI workflows before merging.
-
-## References
-
-- [HA scripts and fields](https://www.home-assistant.io/docs/script/)
-- [HA blueprint selectors](https://www.home-assistant.io/docs/blueprint/selectors/)
-- [Companion notification navigation, grouping, tags and clearing](https://companion.home-assistant.io/docs/notifications/notifications-basic/)
-- [Companion URI actions](https://companion.home-assistant.io/docs/notifications/actionable-notifications/)
-- [Companion media attachments](https://companion.home-assistant.io/docs/notifications/notification-attachments/)
-
-Upstream live-data permission and the missing production plan v2 remain outstanding. No production data contract change or backend integration modification is made here.
-
-### Cancellation guard
-
-Direct calls for cancelled warning records are stopped without delivery for new, updated or resolved events. The classification matches the monitor automation, including mixed severity handling. Explicit clear events remain permitted so existing tagged notifications can be removed. Synthetic test mode remains separate.
+References: [Home Assistant scripts](https://www.home-assistant.io/docs/script/), [Companion notifications](https://companion.home-assistant.io/docs/notifications/notifications-basic/), [notification attachments](https://companion.home-assistant.io/docs/notifications/notification-attachments/).

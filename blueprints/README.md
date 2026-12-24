@@ -19,12 +19,12 @@ The BOM Alerts Companion notification system consists of two native Home Assista
 
 ## Requirements
 
-- A working Home Assistant installation with the [Bureau of Meteorology custom integration](https://github.com/Astute4185/bureau_of_meteorology), or its upstream equivalent, and an enabled warnings sensor.
+- A working Home Assistant installation with the [Bureau of Meteorology custom integration](https://github.com/bremor/bureau_of_meteorology), and an enabled warnings sensor.
 - Home Assistant Companion App registered on each device that should receive mobile notifications.
 - At least one Home Assistant person linked to a user account.
 - Home Assistant 2025.1 or later is the provisional blueprint compatibility baseline; the full supported version range is still being validated.
 
-Basic warning notifications are designed to work without the planned upstream enrichment. Extended text and images depend on the fields available in the installed BOM integration. The HACS dashboard card is optional; HACS does not install these blueprints.
+Basic warning notifications work with the base warnings sensor. Extended text and images require the applicable BoM integration enrichment/cache options. The HACS dashboard card is optional; HACS does not install these blueprints. For ownership, media paths and icons, see the [integration compatibility guide](../docs/integration-compatibility.md).
 
 ## Installation
 
@@ -115,11 +115,11 @@ For different household preferences, create one automation per person and reuse 
 
 ## Data compatibility
 
-The companion consumes the existing warning sensor's numeric count and `warnings` attribute. Each warning is tracked using its ID and supplied issue time. Optional enrichment fields are consumed as available; their upstream production contract remains subject to the BOM integration's release process.
+The companion consumes the BoM integration sensor's numeric count and `warnings` attribute. Each warning is tracked by its ID and supplied issue time. Optional enrichment fields are used only when present; the companion never fetches bulletin details independently. For a clear, the available sensor must have count zero and an empty warnings list. Invalid or unavailable data must not trigger a false resolution.
 
-The planned image contract uses a single ordered `images` collection. The notification script uses the first image object (`images[0]`) with a safe HA media `local_url`, falling back to a legacy local `url` when no `local_url` is supplied. Remote BoM product URLs are not sent as mobile image attachments. The script checks URL safety, not whether the media file exists. The older POC fields `image_url` and `image_urls` are deliberately not supported. Older sensors can still produce text notifications.
+The implemented optional image contract uses one ordered `images` collection. The notification script uses the first image object (`images[0]`) with a safe HA media `local_url`, falling back to a legacy local `url` when no `local_url` is supplied. Remote BoM product URLs are not sent as mobile image attachments. The script checks URL safety, not whether the media file exists. The older POC fields `image_url` and `image_urls` are deliberately not supported. Older sensors can still produce text notifications.
 
-See [Data schema](../docs/data-schema.md) for the consumer contract. Extended bulletin access and media availability depend on the upstream integration and applicable data usage permissions.
+New/updated mobile alerts use the valid integration-provided `warning.icon` directly; there is no type-derived icon fallback. Resolved notifications deliberately use `mdi:check-circle`; clear commands send no icon. Android/iOS display may differ. See [Data schema](../docs/data-schema.md) and [integration compatibility](../docs/integration-compatibility.md) for field and media contracts.
 
 ## Updating the blueprints
 
@@ -135,7 +135,8 @@ When updating from the old internal JSON group identifier to the readable group 
 | No test notification | Verify the selected person is linked to a user, and that at least one exact `notify.mobile_app_*` action is configured. Check the automation and script traces. |
 | Wrong device receives notifications | Review the explicit list of notification actions. Person selection alone does not verify device ownership. |
 | Dashboard does not open | Verify the relative view path and recipient access; leave the link blank if navigation is not required. |
-| Warning graphic missing | Check the canonical `images` collection, supported media path and device access. Legacy `image_url` and `image_urls` are not consumed. |
+| Warning graphic missing | Check `images[0].local_url`, the configured HA media identifier (`/media/media/` is valid), supported MIME and device access. Remote BoM URLs are not mobile attachments. |
+| Notification icon differs from card | Check `warning.icon`, the updated script blueprint, the `data.notification_icon` trace and OS handling. |
 | Resolved notification remains | Check whether Notify on resolved warnings is enabled. With it disabled and replacement enabled, resolved warnings should be cleared. |
 | Group header contains an internal identifier | Update the notification script blueprint, reload scripts and dismiss old notifications before testing again. |
 | Synthetic sensor cannot be selected | The production selector only accepts BOM integration sensors. Use the separate DEV automation and follow the development harness guide. |
