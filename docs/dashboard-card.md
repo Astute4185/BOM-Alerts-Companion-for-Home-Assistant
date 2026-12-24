@@ -1,5 +1,7 @@
 # BOM Alerts Card
 
+This card reads the warnings sensor created by [bremor/bureau_of_meteorology](https://github.com/bremor/bureau_of_meteorology). It does not fetch warning lists, enrich bulletins, store graphics or change the integration configuration. See [How the companion interacts with the integration](integration-compatibility.md) for the data ownership, caching and notification differences.
+
 The card supports badge, compact, summary and detailed presentation, with optional warning graphics and a graphical editor. It consumes the existing warning sensor. Graphics accept the integration's online BoM product URL plus an optional authenticated Home Assistant cached media URL; the cached source is preferred by default. No new integration, helpers or notification automation changes are required. It works with the original warning sensor and the synthetic development sensor. All examples and test data are synthetic.
 
 For normal installation, use the [HACS installation and upgrade guide](installation.md). The following build and manual deployment steps are for development only.
@@ -43,7 +45,7 @@ For the development harness select `sensor.bom_alerts_dev_warnings`. For your li
 | Presentation | Compact | Badge displays an icon and count (or status text); Compact displays full warning titles and count; Summary also displays the first available summary, weather situation or details and optional issue/expiry dates. Detailed shows independent bulletin fields, available metadata, safety advice, expandable details and safe links. |
 | Show warning count | On | Hide the numeric count; active Badge mode then displays Active warnings. |
 | Hide when no warnings are active | Off | Hide when a validated warning list contains no active warnings, including cancellation-only lists; unavailable data and editor previews remain visible. |
-| Show warning type icons | On | Type-specific header/row icons when recognised; unknown or mixed types use the generic alert icon. |
+| Show warning type icons | On | Prefer a valid `warning.icon` supplied by the integration. Use the card's own visual type fallback only when absent/invalid; mixed types may show a generic header icon. |
 | Active warning icon (optional) | Automatic | Overrides active header icon only; enter an MDI name, e.g. `mdi:bell`. |
 | Active warning accent (optional) | Theme warning colour | Six-digit hex colour, e.g. `#b7791f`; affects active icons and safety panel accent, not status text. |
 | Header tap action | None | Navigate to the configured local path/hash, open sensor more-info, or retain a noninteractive header. |
@@ -134,7 +136,9 @@ For native runtime testing with the unchanged v0.5 DEV package, select New flood
 
 ## Warning graphics and media access
 
-The card reads only the canonical `images` collection, each item with required `sequence`, `url` and `content_type`, and optional `local_url`, `cache_status`, `title`, `alt_text`, `caption`. Sequence is the one-based source position, not a forecast date. Valid items are ordered by sequence; gaps remain intact. Duplicate positions retain the first valid item. Invalid entries are ignored independently of warning text. `image_url` and `image_urls` are not consumed. PNG, JPEG and GIF match the existing upstream POC/cache and notification MIME allowlist. `url` accepts the current integration's fixed BoM product form `https://api.bom.gov.au/apikey/v1/products/IDQ21047` (illustrative ID only) or the older local media form `/media/<configured-id>/<path>/<file>`; `local_url` accepts only the local media form. All other hosts, query strings, encoded/traversal paths, and unsupported media paths are rejected. The `cache_status` hint never bypasses validation or guarantees that a file is readable.
+The card reads only the canonical `images` collection, each item with required `sequence`, `url` and `content_type`, and optional `local_url`, `cache_status`, `title`, `alt_text`, `caption`. Sequence is the one-based source position, not a forecast date. Valid items are ordered by sequence; gaps remain intact. Duplicate positions retain the first valid item. Invalid entries are ignored independently of warning text. `image_url` and `image_urls` are not consumed. The card accepts declared PNG, JPEG and GIF media where otherwise valid; the supplied upstream image cache currently stores verified PNG graphics. `url` accepts the supplied integration's fixed BoM product form `https://api.bom.gov.au/apikey/v1/products/IDQ21047` (illustrative ID only) or the older local media form `/media/<configured-id>/<path>/<file>`; `local_url` accepts only the local media form. All other hosts, query strings, encoded/traversal paths, and unsupported media paths are rejected. The `cache_status` hint never bypasses validation or guarantees that a file is readable.
+
+A media URL such as `/media/media/bureau_of_meteorology/...png` is valid when Home Assistant has `media_dirs: {media: /mnt/metadata}`: the second `media` is the configured media identifier. Do not copy or relocate integration-owned cache files to `/config/www`. The card does not require the media directory key to be `local`. See the [integration compatibility guide](integration-compatibility.md#graphics-source-url-cache-and-media-identifier).
 
 For the cached source, the card resolves the media path on demand using Home Assistant's authenticated `media_source/resolve_media` WebSocket command, as used by its native picture card ([frontend source](https://github.com/home-assistant/frontend/blob/dev/src/data/media_source.ts)). It accepts only the signed matching relative path and expected MIME type, rejects redirects, and downloads the current frame to a temporary object URL. The dialog reuses that object URL; signed URLs are not persisted or copied into the sensor/configuration. No access tokens or unauthenticated `/local/` image copies are needed. Online products are requested directly from the fixed BoM API host with CORS, no credentials and redirects disabled. They can fail because of BoM access policy or browser CORS; if a local copy exists the card falls back to it. Likewise a missing or inaccessible local media file falls back to the online source when safe. No HA token is sent to BoM. HTTP errors, invalid MIME, decode failures, unavailable media resolution, oversized responses (10 MiB client guard; the upstream cache is expected to enforce its own limits), and 15-second frame timeouts fail independently of warning text. A MIME-valid image that fails browser decoding also triggers fallback to the alternative source. The next usable frame is tried; when all fail a message and Retry graphics control remain. Retry is also offered for partial failures. The guard checks Content-Length when present and blob size after download, not a streaming download limit.
 
@@ -199,3 +203,41 @@ After building, from the repository root run `python -m http.server 8000 --bind 
 - The production implementation plan v2 remains unavailable; the reviewed original plan and image schema amendment v2 define the provisional enrichment contract. Do not commit restricted live BOM bulletin content.
 
 References: [HA custom card API](https://developers.home-assistant.io/docs/frontend/custom-ui/custom-card/), [HACS dashboard publishing](https://www.hacs.xyz/docs/publish/plugin/), `ha-bom-warnings-companion-project-plan.md`, `bom-warning-image-schema-amendment-v2.md`.
+
+## Named-place include/exclude filters (v1.2.0-beta.2)
+
+The visual editor has a **Named-location filtering** section in **all presentation modes**, with
+**Include locations** and **Exclude locations** text areas (one place per line). The YAML form
+uses string arrays. Both lists default to empty, retaining the previous all-warning display.
+
+```yaml
+type: custom:bom-alerts-card
+entity: sensor.bom_alerts_dev_warnings
+mode: detailed
+include_locations:
+  - Noosa Heads
+  - Maroochydore
+exclude_locations:
+  - Gympie
+```
+
+The card reads the integration's *unchanged* `attributes.warnings` array, validates its
+count/identities, and filters only the displayed warnings. A matched place on the exclusion
+list removes the **entire bulletin**, including if it also mentions an included place.
+A location is matched as a case-insensitive complete word or phrase, with punctuation and
+whitespace treated as separators. Only `title`, `sub_title`, `area_summary` (string or list),
+`summary`, `details`, and `river_heights[].location` are searched. `safety_advice` and
+`weather_situation` are not considered location scope. A broad district warning that does
+not explicitly mention a requested town will not match it. **This is not polygon/geocode
+containment and is not reliable as the sole source of emergency warning awareness.**
+
+When a valid nonempty sensor contains no selected warnings, the card shows
+**No warnings matching the configured locations** (or hides if *Hide when clear* is on).
+Unavailable/malformed sensor responses are never converted to a false all-clear. The sensor
+itself, the BoM integration and unrelated cards are not changed. Configure independent
+location lists per card.
+
+Test with the development scenario selector: **Location filter - mixed places**, then
+**Location filter - exclusion change** and **Location filter - generic district**. Compare
+`include_locations: [Noosa Heads]` with `exclude_locations: [Gympie]`, and then clear both
+lists. The development scenario names are synthetic; they do not provide a locality registry.

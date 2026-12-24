@@ -22,7 +22,7 @@ blueprint:
               value: detailed
     use_warning_icons:
       name: Use warning-specific icons
-      description: Request a Material Design icon for each warning type. Display depends on the Companion App and OS.
+      description: Use the Material Design icon published in the BoM warning sensor. Resolved warnings use a completion icon. Display depends on the Companion App and OS.
       default: true
       selector:
         boolean:
@@ -125,6 +125,7 @@ sequence:
       item: >-
         {%- if is_test -%}
           {{ {'id': 'test', 'type': 'flood_watch', 'title': 'Synthetic flood watch', 'short_title': 'Flood Watch',
+              'icon': 'mdi:water-alert',
               'summary': 'This is a test notification, not an active weather warning.',
               'weather_situation': 'Example weather situation.', 'details': 'Example warning details.',
               'safety_advice': 'Example safety advice.', 'next_issue': 'Example next update'} }}
@@ -223,30 +224,44 @@ sequence:
           {{ {'tag': notification_tag} }}
         {%- else -%}
           {%- set data = {'group': group_key} -%}
-          {%- if use_warning_icons or use_warning_colours -%}
-            {%- set styles = {
-              'flood': ['mdi:water-alert', '#1976D2'],
-              'flood_watch': ['mdi:waves', '#1976D2'],
-              'heatwave': ['mdi:sun-thermometer', '#F57C00'],
-              'severe_thunderstorm': ['mdi:weather-lightning-rainy', '#7B1FA2'],
-              'severe_weather': ['mdi:weather-cloudy-alert', '#546E7A'],
-              'tropical_cyclone': ['mdi:weather-hurricane', '#C62828'],
-              'damaging_winds': ['mdi:weather-windy', '#546E7A'],
-              'fire_weather': ['mdi:fire-alert', '#D84315'],
-              'tsunami': ['mdi:tsunami', '#00838F'],
-              'frost': ['mdi:snowflake', '#0288D1']
+          {%- if use_warning_icons -%}
+            {%- if event_kind == 'resolved' -%}
+              {%- set data = dict(data, notification_icon='mdi:check-circle') -%}
+            {%- else -%}
+              {%- set source_icon = item.get('icon') -%}
+              {%- set source_icon = source_icon | trim if source_icon is string else '' -%}
+              {%- if source_icon | length <= 80
+                    and source_icon is match('^mdi:[a-z0-9]+(?:-[a-z0-9]+)*$') -%}
+                {%- set data = dict(data, notification_icon=source_icon) -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endif -%}
+          {%- if use_warning_colours -%}
+            {%- set colours = {
+              'flood': '#1976D2',
+              'flood_watch': '#1976D2',
+              'heatwave': '#F57C00',
+              'severe_thunderstorm': '#7B1FA2',
+              'severe_weather': '#546E7A',
+              'tropical_cyclone': '#C62828',
+              'damaging_winds': '#546E7A',
+              'marine_wind': '#546E7A',
+              'ocean_wind': '#546E7A',
+              'hazardous_surf': '#00838F',
+              'coastal_hazard': '#00838F',
+              'fire_weather': '#D84315',
+              'tsunami': '#00838F',
+              'frost': '#0288D1',
+              'sheep_graziers': '#546E7A',
+              'bushwalkers_weather_alert': '#546E7A',
+              'road_weather_alert': '#546E7A'
             } -%}
             {%- set kind = item.get('type') -%}
             {%- set kind = kind | trim | lower if kind is string else '' -%}
             {%- set kind = kind[:-8] if kind.endswith('_warning') else kind -%}
-            {%- set style = ['mdi:check-circle', '#2E7D32'] if event_kind == 'resolved'
-                else styles.get(kind, ['mdi:alert-circle', '#F9A825']) -%}
-            {%- if use_warning_icons -%}
-              {%- set data = dict(data, notification_icon=style[0]) -%}
-            {%- endif -%}
-            {%- if use_warning_colours -%}
-              {%- set data = dict(data, color=style[1]) -%}
-            {%- endif -%}
+            {%- set colour = '#2E7D32' if event_kind == 'resolved'
+                  else colours.get(kind, '#F9A825') -%}
+            {%- set data = dict(data, color=colour) -%}
           {%- endif -%}
           {%- if destination -%}
             {%- set data = dict(data, url=destination, clickAction=destination) -%}

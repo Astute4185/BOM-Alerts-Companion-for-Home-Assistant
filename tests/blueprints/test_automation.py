@@ -4,6 +4,7 @@ This is offline validation, not a Home Assistant execution engine.
 """
 
 import json
+import re
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +27,7 @@ class SandboxNativeEnvironment(ImmutableSandboxedEnvironment, NativeEnvironment)
 
 ENV = SandboxNativeEnvironment(undefined=StrictUndefined)
 ENV.tests["match"] = NOTIFICATION_ENV.tests["match"]
+ENV.filters["regex_replace"] = lambda value, pattern, repl: re.sub(pattern, repl, value)
 
 def as_timestamp(value, default=None):
     try:
@@ -260,6 +262,59 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(events(self.empty, self.one, warning_types=["heatwave_warning"]), [])
         self.assertEqual(events(self.one, self.empty, warning_types=["heatwave_warning"]), [])
         self.assertEqual(events(self.empty, self.one, warning_types=["flood_watch"]), [("new", self.id)])
+
+    def test_named_location_include_exclude_and_scope_lifecycle(self):
+        coast = {**warning(), "area_summary": ["Noosa Heads and Maroochydore"],
+                 "summary": "Synthetic storm affecting Noosa Heads, Maroochydore."}
+        inland = {**warning("heatwave-warning"), "area_summary": ["Gympie"],
+                  "summary": "Synthetic inland hazard for Gympie."}
+        both = {**coast, "area_summary": ["Noosa Heads, Gympie and Maroochydore"]}
+        old = with_warnings(coast, inland)
+        for place in ("Noosa Heads", "noosa heads", "Maroochydore"):
+            with self.subTest(place=place):
+                self.assertEqual(events(self.empty, old, include_locations=[place]), [("new", coast["id"])])
+        self.assertEqual(events(self.empty, old, include_locations=["Roma"]), [])
+        self.assertEqual(events(self.empty, old, include_locations=["Noos"]), [])
+        self.assertEqual(events(self.empty, old, exclude_locations=["Gympie"]), [("new", coast["id"])])
+        self.assertEqual(events(self.empty, old, include_locations=["Noosa Heads"],
+                                exclude_locations=["Gympie"]), [("new", coast["id"])])
+        self.assertEqual(events(self.empty, with_warnings(both), include_locations=["Noosa Heads"],
+                                exclude_locations=["Gympie"]), [])
+        # The product ID is unchanged. Leaving the location scope clears the tagged alert.
+        self.assertEqual(events(with_warnings(coast), with_warnings(both),
+                                include_locations=["Noosa Heads"], exclude_locations=["Gympie"]),
+                         [("clear", coast["id"])])
+        self.assertEqual(events(with_warnings(both), with_warnings(coast),
+                                include_locations=["Noosa Heads"], exclude_locations=["Gympie"]),
+                         [("new", coast["id"])])
+        self.assertEqual(events(with_warnings(coast), with_warnings(both),
+                                include_locations=["Noosa Heads"], exclude_locations=["Gympie"],
+                                replace_previous=False), [])
+        # Valid no-matches do not count as missing or unavailable data.
+        self.assertEqual(events(self.empty, with_warnings(coast), include_locations=["Roma"]), [])
+        self.assertEqual(events(with_warnings(coast), self.empty, include_locations=["Roma"]), [])
+        self.assertEqual(events(None, old, startup=True, resend_on_recovery=True,
+                                include_locations=["Gympie"]), [("new", inland["id"])])
+        self.assertEqual(run(self.empty, old, include_locations=["Gympie"],
+                             additional_actions=[{"action": "light.turn_on"}])[1], ["light.turn_on"])
+
+    def test_location_fields_and_validation(self):
+        candidate = {**warning(), "title": "TEST warning", "sub_title": "Part of Noosa Heads",
+                     "area_summary": ["Wide Bay"], "summary": None, "details": "Maroochydore district",
+                     "river_heights": [{"location": "Cooroy", "height": 0.0}]}
+        for name in ("Noosa Heads", "Wide Bay", "Maroochydore", "Cooroy"):
+            self.assertEqual(events(self.empty, with_warnings(candidate), include_locations=[name]),
+                             [("new", candidate["id"])])
+        candidate["weather_situation"] = "Caloundra"
+        candidate["safety_advice"] = "Gympie"
+        self.assertEqual(events(self.empty, with_warnings(candidate), include_locations=["Caloundra"]), [])
+        self.assertEqual(events(self.empty, with_warnings(candidate), include_locations=["Gympie"]), [])
+        for invalid in ("Noosa", 1, [None], ["x" * 81], ["Noosa"] * 51):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    run(self.empty, with_warnings(candidate), include_locations=invalid)
+                with self.assertRaises(ValueError):
+                    run(self.empty, with_warnings(candidate), exclude_locations=invalid)
 
     def test_material_text_and_area_changes(self):
         for field in ("type", "title", "short_title", "state", "warning_group_type", "area_id",

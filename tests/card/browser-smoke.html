@@ -56,6 +56,24 @@
         check(root.querySelectorAll("article").length === 2, "multiple warnings");
         check(root.querySelector(".count").textContent === "2", "warning count");
         check(!root.querySelector("article p"), "compact mode");
+        const towns = await fixture("multiple-warnings");
+        towns.attributes.warnings[0].area_summary = ["Noosa Heads and Maroochydore"];
+        towns.attributes.warnings[1].area_summary = ["Gympie"];
+        card.setConfig({ ...config, include_locations: ["Noosa Heads"], exclude_locations: [] });
+        show(towns);
+        check(root.querySelectorAll("article").length === 1, "card includes named place");
+        card.setConfig({
+          ...config,
+          include_locations: ["Noosa Heads"],
+          exclude_locations: ["Noosa Heads"],
+        });
+        show(towns);
+        check(root.querySelectorAll("article").length === 0, "excluded place takes precedence");
+        check(
+          root.textContent.includes("No warnings matching the configured locations"),
+          "distinct filtered clear message",
+        );
+        card.setConfig(config);
         card.setConfig({ ...config, mode: "summary" });
         show(await fixture("flood-warning"));
         check(root.querySelector("article p")?.textContent.includes("Synthetic"), "summary mode");
@@ -105,6 +123,18 @@
         path.value = "/dashboard-weather/warnings";
         path.dispatchEvent(new Event("change"));
         check(changed.navigation_path === path.value, "valid navigation saved");
+        const include = editor.shadowRoot.querySelector("#include_locations");
+        const exclude = editor.shadowRoot.querySelector("#exclude_locations");
+        check(include && exclude, "editor place-name list controls exist");
+        include.value = "Noosa Heads\nMaroochydore";
+        include.dispatchEvent(new Event("change"));
+        check(
+          changed.include_locations.join("|") === "Noosa Heads|Maroochydore",
+          "editor saves include list",
+        );
+        exclude.value = "Gympie";
+        exclude.dispatchEvent(new Event("change"));
+        check(changed.exclude_locations.join("|") === "Gympie", "editor saves exclude list");
         show(await fixture("multiple-warnings"));
         card.style.width = "180px";
         check(root.querySelector("ha-card").scrollWidth <= 181, "narrow card width");

@@ -91,6 +91,14 @@ class DevHarnessTests(unittest.TestCase):
         self.assertEqual(events(snapshot("Clear warnings"), snapshot("Mixed-area cancellation issue")),
                          [("new", mixed["id"])])
 
+    def test_marine_warning_icon_passes_through_notification_script(self):
+        item = snapshot("Marine wind icon")["attributes"]["warnings"][0]
+        self.assertEqual(item["type"], "marine_wind_warning")
+        self.assertEqual(item["icon"], "mdi:weather-windy")
+        data = evaluate(warning=item)[0][1]["data"]
+        self.assertEqual(data["notification_icon"], item["icon"])
+        self.assertEqual(data["color"], "#546E7A")
+
     def test_dual_source_notification_uses_cached_local_url(self):
         item = snapshot("Dual-source graphics (cached)")["attributes"]["warnings"][0]
         data = evaluate(warning=item)[0][1]["data"]
@@ -193,6 +201,24 @@ class DevHarnessTests(unittest.TestCase):
             self.assertEqual(asset.stem, hashlib.sha256(asset.read_bytes()).hexdigest()[:16])
         self.assertEqual(events(snapshot("Clear warnings"), snapshot("Restore flood and heatwave"),
                                 excluded_warning_types=["heatwave_warning"]), [("new", flood)])
+
+    def test_location_filter_synthetic_scenarios(self):
+        clear = snapshot("Clear warnings")
+        mixed = snapshot("Location filter - mixed places")
+        excluded = snapshot("Location filter - exclusion change")
+        generic = snapshot("Location filter - generic district")
+        coast = "TEST_LOC_COAST_100"
+        inland = "TEST_LOC_INLAND_101"
+        self.assertEqual(mixed["state"], "3")
+        self.assertEqual(events(clear, mixed, include_locations=["Noosa Heads"]), [("new", coast)])
+        self.assertEqual(events(clear, mixed, include_locations=["Gympie"]), [("new", inland)])
+        self.assertEqual(events(clear, mixed, exclude_locations=["Gympie"]),
+                         [("new", coast), ("new", "TEST_LOC_GENERIC_102")])
+        self.assertEqual(events(mixed, excluded, include_locations=["Noosa Heads"],
+                                exclude_locations=["Gympie"]), [("clear", coast)])
+        self.assertEqual(events(excluded, mixed, include_locations=["Noosa Heads"],
+                                exclude_locations=["Gympie"]), [("new", coast)])
+        self.assertEqual(events(clear, generic, include_locations=["Noosa Heads"]), [])
 
     def test_unavailability_recovery_and_startup(self):
         before, after = snapshot("Heatwave with graphics"), snapshot("Sensor unavailable")

@@ -162,6 +162,26 @@ blueprint:
                   value: heatwave_warning
                 - label: Severe thunderstorm warning
                   value: severe_thunderstorm_warning
+        include_locations:
+          name: Include place names (optional)
+          description: >-
+            Enter one place name per entry. If populated, notify only when a warning
+            explicitly mentions at least one included name in its title, area text,
+            summary, details or river gauge names. Not a geographic boundary test.
+          default: []
+          selector:
+            text:
+              multiple: true
+        exclude_locations:
+          name: Exclude place names
+          description: >-
+            Warnings mentioning any excluded place are ignored even when another
+            included name also matches. Leave empty to exclude nothing. Match uses
+            whole-word phrases, ignoring case and punctuation.
+          default: []
+          selector:
+            text:
+              multiple: true
         resend_on_recovery:
           name: Reconcile active warnings after restart or unavailable data
           description: >-
@@ -210,6 +230,8 @@ variables:
   refresh_image: !input refresh_image
   warning_types: !input warning_types
   excluded_warning_types: !input excluded_warning_types
+  include_locations: !input include_locations
+  exclude_locations: !input exclude_locations
   resend_on_recovery: !input resend_on_recovery
 
 actions:
@@ -272,6 +294,19 @@ actions:
              or excluded_warning_types | reject('string') | list | count > 0 }}
     then:
       - stop: Warning type filters must contain a list of exact BOM type strings.
+        error: true
+  - if:
+      - condition: template
+        value_template: >-
+          {{ include_locations is not sequence or include_locations is string or include_locations is mapping
+             or exclude_locations is not sequence or exclude_locations is string or exclude_locations is mapping
+             or include_locations | count > 50 or exclude_locations | count > 50
+             or include_locations | reject('string') | list | count > 0
+             or exclude_locations | reject('string') | list | count > 0
+             or include_locations | map('length') | select('gt', 80) | list | count > 0
+             or exclude_locations | map('length') | select('gt', 80) | list | count > 0 }}
+    then:
+      - stop: Location filters must be lists of up to 50 place names (maximum 80 characters each).
         error: true
   - variables:
       recipients: "{{ services | unique | list }}"
@@ -336,10 +371,59 @@ actions:
                 or all_cancel or (phase is string and phase | trim | lower == 'cancelled'))
                 else 'no' -}}
         {%- endmacro -%}
+        {%- macro location_allowed(item) -%}
+          {%- set includes = include_locations | map('trim') | reject('equalto', '') | list -%}
+          {%- set excludes = exclude_locations | map('trim') | reject('equalto', '') | list -%}
+          {%- if not includes and not excludes -%}
+            yes
+          {%- else -%}
+            {%- set ns = namespace(parts=[]) -%}
+            {%- for field in ['title', 'sub_title', 'summary', 'details'] -%}
+              {%- set field_text = item.get(field) -%}
+              {%- if field_text is string -%}
+                {%- set ns.parts = ns.parts + [field_text] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- set areas = item.get('area_summary') -%}
+            {%- if areas is string -%}
+              {%- set ns.parts = ns.parts + [areas] -%}
+            {%- elif areas is sequence and areas is not mapping -%}
+              {%- for area in areas if area is string -%}
+                {%- set ns.parts = ns.parts + [area] -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {%- set gauges = item.get('river_heights') -%}
+            {%- if gauges is sequence and gauges is not string and gauges is not mapping -%}
+              {%- for gauge in gauges if gauge is mapping and gauge.get('location') is string -%}
+                {%- set ns.parts = ns.parts + [gauge.location] -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {%- set segments = namespace(words=[]) -%}
+            {%- for part in ns.parts -%}
+              {%- set segments.words = segments.words + [' ' ~ (part | lower | regex_replace('[_\\W]+', ' ') | trim) ~ ' '] -%}
+            {%- endfor -%}
+            {%- set all_text = segments.words | join('|') -%}
+            {%- set result = namespace(included=not includes, excluded=false) -%}
+            {%- for place in includes -%}
+              {%- set phrase = place | lower | regex_replace('[_\\W]+', ' ') | trim -%}
+              {%- if phrase and (' ' ~ phrase ~ ' ') in all_text -%}
+                {%- set result.included = true -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- for place in excludes -%}
+              {%- set phrase = place | lower | regex_replace('[_\\W]+', ' ') | trim -%}
+              {%- if phrase and (' ' ~ phrase ~ ' ') in all_text -%}
+                {%- set result.excluded = true -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{- 'yes' if result.included and not result.excluded else 'no' -}}
+          {%- endif -%}
+        {%- endmacro -%}
         {%- macro allowed(item) -%}
           {{- 'yes' if cancelled(item) == 'no'
                 and (not warning_types or item.get('type') in warning_types)
-                and item.get('type') not in excluded_warning_types else 'no' -}}
+                and item.get('type') not in excluded_warning_types
+                and location_allowed(item) == 'yes' else 'no' -}}
         {%- endmacro -%}
         {%- macro text_changed(old, item, field) -%}
           {%- set a = old.get(field) -%}

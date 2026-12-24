@@ -1,5 +1,7 @@
 # Development-only warning harness
 
+This is a **synthetic companion test environment**, separate from the [upstream BoM integration](https://github.com/bremor/bureau_of_meteorology). It does not modify live sensors or retrieve live BoM warnings. Start with the [integration compatibility guide](../../docs/integration-compatibility.md) for production data ownership and image paths.
+
 This harness exercises the existing notification script and automation through the real Home Assistant state-change lifecycle. It requires no live BOM data and never writes to the production warning sensor. It is not part of the end-user distribution. Keep it on the development branch or in the repository's `dev/` area only.
 
 ## Files
@@ -33,6 +35,8 @@ In Developer tools > States, confirm that both expected entity IDs exist and the
 Find the configured `local` media directory. With the default mapping, copy `media/bom_alerts_dev/` into `/media/` (the resulting directory is `/media/bom_alerts_dev/`, not `/config/www/`). In a container, copy to the host directory mounted at the configured media path. Check that HA can read the files. The expected URLs are `/media/local/bom_alerts_dev/frame1.png`, `frame2.png`, `frame3.png`, and the two SHA-256-prefix PNG files supplied for the new graphic change scenarios. Copy the two new files alongside the original assets when upgrading.
 
 If your installation uses a custom media identifier instead of `local`, either use the existing mapping and adjust the media URLs in the package to match it (search ` /media/local/` or `/media/local/`), or configure a separate supported `local` mapping using your normal HA configuration process. Do not overwrite existing media mappings or directories. Use the Media browser to confirm that the images display. Do not use the image scenarios before this step succeeds. Text-only scenarios can be used without the assets.
+
+**Custom media directories:** The synthetic fixture files must be placed under the configured Home Assistant media root. With `homeassistant.media_dirs: {media: /mnt/metadata}` they physically live in `/mnt/metadata/bom_alerts_dev/` and are served through `/media/media/bom_alerts_dev/`. Some existing synthetic fixtures are intentionally written using the default `/media/local/` URL: to run those unchanged, provide a corresponding `local` mapping or adapt only the synthetic fixture URLs. Do not move production BoM cache files or assume the card hardcodes `/media/local/`.
 
 ## v0.5 card testing upgrade
 
@@ -196,3 +200,31 @@ expected catch-up resends. Check that the current image schema attaches `local_u
 in the cached image case. The missing-cache fixture intentionally points at an
 absent file: the script cannot detect missing files in templates, so native HA/mobile
 rendering remains a separate acceptance gate.
+
+
+## v1.2.0-beta.2 named-location test cases
+
+Three further dropdown options are supplied: **Location filter - mixed places** (Noosa
+Heads/Maroochydore, Gympie, and a district-only warning), **Location filter - exclusion
+change** (the same coastal product ID now explicitly also mentions Gympie), and
+**Location filter - generic district** (no town names). They require no new image assets.
+
+In the card editor set **Include locations** to `Noosa Heads` and **Exclude locations**
+to `Gympie`. The mixed-places scenario displays only the coastal warning; the exclusion
+change shows no matching warnings because the entire coastal bulletin now mentions an
+excluded place. The generic district is suppressed by the include rule. Clear both lists to
+restore unfiltered display. The production and DEV automation blueprints have the same
+location filtering logic; run the DEV automation only with an explicitly configured test
+phone. The DEV blueprint retains its isolated-sensor guard.
+
+## Notification icon regression
+
+Select **Marine wind icon** in the DEV dashboard after selecting **Clear warnings**.
+The synthetic sensor exposes `type: marine_wind_warning` and `icon: mdi:weather-windy`.
+With **Use warning-specific icons** enabled in the notification script, the mobile
+notification should request `notification_icon: mdi:weather-windy` instead of
+the generic alert icon. The blueprint test exercises the actual script template;
+mobile OS rendering must still be verified in Home Assistant.
+
+Reload the updated script blueprint and any affected script instance before testing.
+No production sensor, integration or media directory changes are required.
