@@ -4,7 +4,7 @@ An independent companion to the Bureau of Meteorology (BOM) integration for Home
 
 The project extends the existing warning sensor with configurable notifications, automation and interactive dashboard cards. It does not replace the BOM integration or make additional requests to BOM.
 
-> **Release status:** `v1.2.0-beta.1` is a beta testing baseline, not a verified production release. HACS packaging is available, but Home Assistant native notifications and device behaviour still require acceptance testing. Install this beta only in a controlled test environment.
+> **Release status:** `v1.2.0-beta.2` is a beta testing baseline with limited tested as its currently undergoing extended live data testing. HACS packaging is available, but Home Assistant native notifications and device behaviour still require user acceptance testing
 
 ![Four BOM Alerts card modes rendered with synthetic flood-warning data in a standalone browser](docs/images/card-preview.png)
 
@@ -21,7 +21,7 @@ The project extends the existing warning sensor with configurable notifications,
 
 ## Installation
 
-You need Home Assistant, an installed [Bureau of Meteorology integration](https://github.com/Astute4185/bureau_of_meteorology) with an enabled warning sensor, and HACS if you want the dashboard card. Extended warning content requires a compatible integration exposing the [warning data schema](docs/data-schema.md). The minimum supported Home Assistant version is still being established.
+You need Home Assistant, an installed [Bureau of Meteorology integration](https://github.com/bremor/bureau_of_meteorology) with an enabled warning sensor, and HACS if you want the dashboard card. Extended warning content requires a compatible integration exposing the [warning data schema](docs/data-schema.md). The minimum supported Home Assistant version is still being established.
 
 ### Dashboard card (HACS)
 
@@ -40,7 +40,7 @@ Install the script and automation separately through Home Assistant's blueprint 
 
 The card and notification system work independently. Neither requires the development harness or Bubble Card.
 
-## How it works
+## How it notifictions works
 
 ```mermaid
 flowchart TD
