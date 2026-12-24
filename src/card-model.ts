@@ -305,7 +305,10 @@ function isCancelled(warning: Record<string, unknown>): boolean {
 }
 
 /** Do not display all-clear when the entity or warning list is invalid. */
-export function cardView(entity?: HassState, config?: Pick<CardConfig, "include_locations" | "exclude_locations">): CardView {
+export function cardView(
+  entity?: HassState,
+  config?: Pick<CardConfig, "include_locations" | "exclude_locations">,
+): CardView {
   const items = entity?.attributes?.warnings;
   const status = classifyWarningState(entity?.state, items);
   if (status !== "active" || !Array.isArray(items)) {
@@ -320,7 +323,11 @@ export function cardView(entity?: HassState, config?: Pick<CardConfig, "include_
     if (!id || !title || ids.has(id)) return { status: "unavailable", warnings: [] };
     ids.add(id);
     if (isCancelled(warning)) continue;
-    if (config && !warningMatchesLocations(warning, config.include_locations, config.exclude_locations)) continue;
+    if (
+      config &&
+      !warningMatchesLocations(warning, config.include_locations, config.exclude_locations)
+    )
+      continue;
     warnings.push({
       id,
       type: text(warning.type),

@@ -9,7 +9,7 @@ const MAX_LOCATIONS = 50;
 const MAX_LENGTH = 80;
 
 export function normalizeLocations(value: unknown, name = "Locations"): string[] {
-  const entries = typeof value === "string" ? value.split(/\r?\n/) : value ?? [];
+  const entries = typeof value === "string" ? value.split(/\r?\n/) : (value ?? []);
   if (!Array.isArray(entries) || entries.some((entry) => typeof entry !== "string")) {
     throw new Error(`${name} must be a list of place names (one per line).`);
   }
@@ -19,7 +19,8 @@ export function normalizeLocations(value: unknown, name = "Locations"): string[]
   for (const raw of entries) {
     const place = raw.trim();
     if (!place) continue;
-    if (place.length > MAX_LENGTH) throw new Error(`${name} place names must be 80 characters or less.`);
+    if (place.length > MAX_LENGTH)
+      throw new Error(`${name} place names must be 80 characters or less.`);
     const normalized = normalizedWords(place);
     if (!normalized || unique.has(normalized)) continue;
     unique.add(normalized);
@@ -30,7 +31,10 @@ export function normalizeLocations(value: unknown, name = "Locations"): string[]
 
 /** Unicode letters and digits retained; punctuation and whitespace become boundaries. */
 export function normalizedWords(value: string): string {
-  return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }
 
 function sourceLocations(warning: Record<string, unknown>): string[] {
@@ -46,7 +50,12 @@ function sourceLocations(warning: Record<string, unknown>): string[] {
   }
   if (Array.isArray(warning.river_heights)) {
     for (const row of warning.river_heights) {
-      if (row && typeof row === "object" && !Array.isArray(row) && typeof row.location === "string") {
+      if (
+        row &&
+        typeof row === "object" &&
+        !Array.isArray(row) &&
+        typeof row.location === "string"
+      ) {
         result.push(row.location);
       }
     }

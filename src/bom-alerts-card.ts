@@ -370,7 +370,7 @@ export class BomAlertsCard extends HTMLElement {
         ? "Select a BOM warning sensor."
         : view.status === "clear"
           ? this.entity?.state !== "0" &&
-              (config.include_locations.length > 0 || config.exclude_locations.length > 0)
+            (config.include_locations.length > 0 || config.exclude_locations.length > 0)
             ? "No warnings matching the configured locations"
             : "No active warnings"
           : "Warning data unavailable";

@@ -62,10 +62,17 @@
         card.setConfig({ ...config, include_locations: ["Noosa Heads"], exclude_locations: [] });
         show(towns);
         check(root.querySelectorAll("article").length === 1, "card includes named place");
-        card.setConfig({ ...config, include_locations: ["Noosa Heads"], exclude_locations: ["Noosa Heads"] });
+        card.setConfig({
+          ...config,
+          include_locations: ["Noosa Heads"],
+          exclude_locations: ["Noosa Heads"],
+        });
         show(towns);
         check(root.querySelectorAll("article").length === 0, "excluded place takes precedence");
-        check(root.textContent.includes("No warnings matching the configured locations"), "distinct filtered clear message");
+        check(
+          root.textContent.includes("No warnings matching the configured locations"),
+          "distinct filtered clear message",
+        );
         card.setConfig(config);
         card.setConfig({ ...config, mode: "summary" });
         show(await fixture("flood-warning"));
@@ -121,7 +128,10 @@
         check(include && exclude, "editor place-name list controls exist");
         include.value = "Noosa Heads\nMaroochydore";
         include.dispatchEvent(new Event("change"));
-        check(changed.include_locations.join("|") === "Noosa Heads|Maroochydore", "editor saves include list");
+        check(
+          changed.include_locations.join("|") === "Noosa Heads|Maroochydore",
+          "editor saves include list",
+        );
         exclude.value = "Gympie";
         exclude.dispatchEvent(new Event("change"));
         check(changed.exclude_locations.join("|") === "Gympie", "editor saves exclude list");

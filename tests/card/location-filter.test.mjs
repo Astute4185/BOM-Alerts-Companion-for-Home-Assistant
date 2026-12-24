@@ -62,10 +62,19 @@ test("only geographic candidate fields are searched; nulls and malformed optiona
     safety_advice: "Maroochydore is a safety contact point",
     area_summary: [null, false, "Gympie region"],
   });
-  for (const match of ["Noosa Heads", "Gympie"]) assert.equal(warningMatchesLocations(item, [match], []), true);
-  for (const miss of ["Caloundra", "Maroochydore"]) assert.equal(warningMatchesLocations(item, [miss], []), false);
+  for (const match of ["Noosa Heads", "Gympie"])
+    assert.equal(warningMatchesLocations(item, [match], []), true);
+  for (const miss of ["Caloundra", "Maroochydore"])
+    assert.equal(warningMatchesLocations(item, [miss], []), false);
   assert.equal(warningMatchesLocations(warning("TEST_2"), ["Noosa"], []), false);
-  assert.equal(warningMatchesLocations(warning("TEST_3", { summary: "Noosa", details: "Heads" }), ["Noosa Heads"], []), false);
+  assert.equal(
+    warningMatchesLocations(
+      warning("TEST_3", { summary: "Noosa", details: "Heads" }),
+      ["Noosa Heads"],
+      [],
+    ),
+    false,
+  );
 });
 
 test("filtered card counts preserve sensor validity and treat unmatched scope separately from unavailable", () => {
@@ -73,12 +82,21 @@ test("filtered card counts preserve sensor validity and treat unmatched scope se
   const inland = warning("TEST_INLAND", { summary: "Gympie is affected" });
   const generic = warning("TEST_GENERIC", { title: "TEST — Broad region" });
   const sensor = snapshot(coastal, inland, generic);
-  assert.deepEqual(cardView(sensor, config(["Noosa Heads"])).warnings.map((w) => w.id), ["TEST_COAST"]);
-  assert.deepEqual(cardView(sensor, config([], ["Gympie"])).warnings.map((w) => w.id), ["TEST_COAST", "TEST_GENERIC"]);
+  assert.deepEqual(
+    cardView(sensor, config(["Noosa Heads"])).warnings.map((w) => w.id),
+    ["TEST_COAST"],
+  );
+  assert.deepEqual(
+    cardView(sensor, config([], ["Gympie"])).warnings.map((w) => w.id),
+    ["TEST_COAST", "TEST_GENERIC"],
+  );
   assert.equal(cardView(sensor, config(["Bundaberg"])).status, "clear");
   assert.equal(cardView(sensor, config()).warnings.length, 3);
   assert.equal(cardView({ ...sensor, state: "2" }, config(["Noosa Heads"])).status, "unavailable");
-  assert.equal(cardView(snapshot({ ...coastal, id: "" }, inland, generic), config(["Gympie"])).status, "unavailable");
+  assert.equal(
+    cardView(snapshot({ ...coastal, id: "" }, inland, generic), config(["Gympie"])).status,
+    "unavailable",
+  );
   const cancelled = warning("CANCEL", { phase: "cancelled", area_summary: ["Noosa Heads"] });
   assert.equal(cardView(snapshot(cancelled, coastal), config(["Noosa Heads"])).warnings.length, 1);
 });
