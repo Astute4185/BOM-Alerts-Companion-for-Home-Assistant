@@ -35,35 +35,18 @@ these defaults when the updated blueprint is loaded. Disable either setting in
 the script editor to omit the corresponding payload field. No automation inputs
 or changes to the calling contract are required.
 
-The script selects `notification_icon` and Android `color` using the warning's
-`type`, not the title or an inferred severity. Type matching ignores case,
-outer whitespace and a terminal `_warning` suffix. Unrecognised or missing
-values use the generic fallback. The three fixture-backed types are flood
-watch, heatwave warning and severe thunderstorm warning; the other entries are
-explicit candidate type names, not a verified upstream enumeration.
+For new and updated notifications, the script reads `warning.icon` directly
+from the warning sensor. If it is a syntactically valid Material Design Icon
+(e.g. `mdi:weather-windy`) it passes the same value as `data.notification_icon`.
+If the integration does not supply a valid icon, the script omits the field
+rather than trying to guess from `type`. Resolved notifications use
+`mdi:check-circle` and clear notifications contain only their tag.
 
-| Type (after normalisation) | Icon | Colour |
-| --- | --- | --- |
-| flood | `mdi:water-alert` | `#1976D2` |
-| flood_watch | `mdi:waves` | `#1976D2` |
-| heatwave | `mdi:sun-thermometer` | `#F57C00` |
-| severe_thunderstorm | `mdi:weather-lightning-rainy` | `#7B1FA2` |
-| severe_weather | `mdi:weather-cloudy-alert` | `#546E7A` |
-| tropical_cyclone | `mdi:weather-hurricane` | `#C62828` |
-| damaging_winds | `mdi:weather-windy` | `#546E7A` |
-| fire_weather | `mdi:fire-alert` | `#D84315` |
-| tsunami | `mdi:tsunami` | `#00838F` |
-| frost | `mdi:snowflake` | `#0288D1` |
-| Unknown | `mdi:alert-circle` | `#F9A825` |
-| Resolved (any type) | `mdi:check-circle` | `#2E7D32` |
-
-New and updated warnings use the same type-specific styling. Synthetic test
-notifications use the flood watch style. Clear commands retain only the tag.
-The icon affects the status bar on Android; the OS may keep the app icon in
-the notification drawer and ignore the requested accent colour. Other platforms
-and older Companion App versions may ignore unsupported styling fields. No
-`icon_url`, hosted graphics, new notification channels or dependencies are added.
-Warning images, existing tags, groups, actions and navigation are unchanged.
+Notification colours remain a separate type-based mapping with a generic
+fallback. Synthetic test notifications explicitly include `mdi:water-alert`.
+The icon affects the Android status bar and may be rendered differently by iOS;
+notification images and OS-specific rules can affect its presentation. Other
+notification content, tagging, actions and navigation are unchanged.
 
 Retest with the development harness: clear warnings, new flood warning, update
 flood warning, add heatwave warning, heatwave with graphics (if media is

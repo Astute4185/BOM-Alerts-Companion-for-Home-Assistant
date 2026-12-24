@@ -125,15 +125,17 @@ sensor; do not send test notifications to emergency services or real recipients 
 
 ## Warning-specific notification icons
 
-When the notification script's **Use warning-specific icons** option is enabled
-(default), the script reads each warning's `icon` attribute (e.g.
-`mdi:weather-windy` for `marine_wind_warning`) and sends it to the Companion App
-as `data.notification_icon`. If that value is missing or not a valid MDI-style
-slug, the script falls back to a warning-type lookup. Unknown types use a generic
-alert icon. A resolved-warning notification uses a check icon, and clearing
-a notification sends no icon. Colours remain type-based and are independently
-configurable.
+When **Use warning-specific icons** is enabled (the default), the notification
+script passes the `icon` supplied by the BoM warning sensor through to
+`data.notification_icon` for new and updated warnings. For example, a marine
+wind warning with `icon: mdi:weather-windy` sends that exact icon. It does not
+recalculate an icon from the warning type.
 
-Android and iOS render notification icons differently, and the final visual
-result depends on the installed Companion App and OS. The development harness
-includes a **Marine wind icon** scenario for end-to-end verification.
+If `icon` is missing or is not a valid Material Design Icon identifier, the
+custom notification icon is omitted. Resolved notifications use
+`mdi:check-circle` and clear actions carry no icon. Notification colours remain
+separately configurable and can still use the warning type to select a colour.
+
+Android and iOS render notification icons differently; the final visual result
+depends on the Companion App and operating system. The development harness
+contains a **Marine wind icon** scenario for validating the forwarded payload.
