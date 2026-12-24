@@ -259,23 +259,57 @@ class NotificationTests(unittest.TestCase):
 
     def test_warning_icon_and_colour_mapping(self):
         cases = {
-            "flood_warning": ("mdi:water-alert", "#1976D2"),
-            "flood_watch": ("mdi:waves", "#1976D2"),
-            "heatwave_warning": ("mdi:sun-thermometer", "#F57C00"),
-            "severe_thunderstorm_warning": ("mdi:weather-lightning-rainy", "#7B1FA2"),
+            "flood_warning": ("mdi:home-flood", "#1976D2"),
+            "flood_watch": ("mdi:water-alert", "#1976D2"),
+            "heatwave_warning": ("mdi:thermometer-high", "#F57C00"),
+            "severe_thunderstorm_warning": ("mdi:weather-lightning", "#7B1FA2"),
             "severe_weather_warning": ("mdi:weather-cloudy-alert", "#546E7A"),
             "tropical_cyclone_warning": ("mdi:weather-hurricane", "#C62828"),
             "damaging_winds": ("mdi:weather-windy", "#546E7A"),
             "fire_weather_warning": ("mdi:fire-alert", "#D84315"),
             "tsunami_warning": ("mdi:tsunami", "#00838F"),
-            "frost_warning": ("mdi:snowflake", "#0288D1"),
-            " HEATWAVE_WARNING ": ("mdi:sun-thermometer", "#F57C00"),
+            "frost_warning": ("mdi:snowflake-alert", "#0288D1"),
+            "marine_wind_warning": ("mdi:weather-windy", "#546E7A"),
+            "ocean_wind_warning": ("mdi:weather-windy", "#546E7A"),
+            "hazardous_surf_warning": ("mdi:waves", "#00838F"),
+            "coastal_hazard_warning": ("mdi:waves", "#00838F"),
+            "sheep_graziers_warning": ("mdi:sheep", "#546E7A"),
+            "bushwalkers_weather_alert": ("mdi:hiking", "#546E7A"),
+            "road_weather_alert": ("mdi:road-variant", "#546E7A"),
+            " HEATWAVE_WARNING ": ("mdi:thermometer-high", "#F57C00"),
         }
         for kind, expected in cases.items():
             for event in ("new", "updated"):
                 with self.subTest(kind=kind, event=event):
                     data = payload(warning={**warning(), "type": kind}, warning_event=event)["data"]
                     self.assertEqual((data["notification_icon"], data["color"]), expected)
+
+    def test_integration_icon_takes_priority_over_type_lookup(self):
+        # Production warning uses the exact icon published by the BoM mapper.
+        item = {**warning(), "type": "marine_wind_warning", "icon": "mdi:weather-windy"}
+        sent = payload(warning=item)["data"]
+        self.assertEqual(sent["notification_icon"], "mdi:weather-windy")
+        self.assertEqual(sent["color"], "#546E7A")
+
+        # The producer is authoritative even when the older type lookup differs.
+        item["icon"] = " mdi:weather-lightning "
+        self.assertEqual(payload(warning=item)["data"]["notification_icon"], "mdi:weather-lightning")
+        self.assertEqual(payload(warning={**item, "type": "future_warning"})["data"]["notification_icon"], "mdi:weather-lightning")
+
+    def test_invalid_integration_icons_use_safe_type_fallback(self):
+        for source in ("", "mdi:", "mdi:bad/icon", "mdi:weather windy", "http://example.invalid", 1, [], {}, "mdi:" + "x" * 100):
+            with self.subTest(source=source):
+                item = {**warning(), "type": "marine_wind_warning", "icon": source}
+                self.assertEqual(payload(warning=item)["data"]["notification_icon"], "mdi:weather-windy")
+        self.assertEqual(payload(warning={**warning(), "type": "marine_wind_warning"})["data"]["notification_icon"], "mdi:weather-windy")
+        self.assertEqual(payload(warning={**warning(), "type": "unknown_type", "icon": "bad"})["data"]["notification_icon"], "mdi:alert-circle")
+
+    def test_resolved_icon_wins_and_disabled_icons_stay_disabled(self):
+        item = {**warning(), "type": "marine_wind_warning", "icon": "mdi:weather-windy"}
+        self.assertEqual(payload(warning=item, warning_event="resolved")["data"]["notification_icon"], "mdi:check-circle")
+        data = payload(warning=item, inputs={"use_warning_icons": False})["data"]
+        self.assertNotIn("notification_icon", data)
+        self.assertEqual(data["color"], "#546E7A")
 
     def test_unknown_or_malformed_warning_type(self):
         for kind in ("future_warning", "", None, 12, [], {"type": "flood_watch"}):
@@ -311,7 +345,7 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(resolved["notification_icon"], "mdi:check-circle")
         self.assertEqual(resolved["color"], "#2E7D32")
         synthetic = payload(test_mode=True)["data"]
-        self.assertEqual(synthetic["notification_icon"], "mdi:waves")
+        self.assertEqual(synthetic["notification_icon"], "mdi:water-alert")
         self.assertEqual(synthetic["color"], "#1976D2")
         self.assertEqual(payload(test_mode=True, warning_event="clear"), {
             "message": "clear_notification", "data": {"tag": synthetic["tag"]},

@@ -24,6 +24,9 @@ const styles = `
   fieldset[hidden] { display: none; }
   .toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; }
   .toggle input { width: 20px; min-height: 20px; accent-color: var(--primary-color); }
+  textarea { box-sizing: border-box; width: 100%; min-height: 86px; padding: 8px;
+    font: inherit; color: var(--primary-text-color); background: var(--card-background-color, #fff);
+    border: 1px solid var(--divider-color, #777); border-radius: 6px; }
   p { color: var(--secondary-text-color); font-size: .85rem; margin: 5px 0 12px; }
 `;
 
@@ -64,7 +67,7 @@ export class BomAlertsCardEditor extends HTMLElement {
     select.value = this.config.entity;
   }
 
-  private change(key: string, value: string | boolean | number): void {
+  private change(key: string, value: string | boolean | number | string[]): void {
     if (!this.config) return;
     this.config = normalizeCardConfig({ ...this.config, [key]: value });
     this.dispatchEvent(
@@ -264,6 +267,34 @@ export class BomAlertsCardEditor extends HTMLElement {
     visibilityHelp.textContent =
       "Only confirmed clear states are hidden. Unavailable data and editor previews remain visible.";
     appearance.append(visibilityHelp);
+    const locations = document.createElement("fieldset");
+    locations.id = "location-options";
+    const locationLegend = document.createElement("legend");
+    locationLegend.textContent = "Named-location filtering";
+    locations.append(locationLegend);
+    for (const [key, labelText] of [
+      ["include_locations", "Include locations (optional)"],
+      ["exclude_locations", "Exclude locations (takes priority)"],
+    ] as const) {
+      const input = document.createElement("textarea");
+      input.id = key;
+      input.placeholder = "One place name per line, e.g. Noosa Heads";
+      input.value = this.config[key].join("\n");
+      input.addEventListener("change", () => {
+        try {
+          this.change(key, input.value.split(/\r?\n/));
+          input.setCustomValidity("");
+        } catch (error) {
+          input.setCustomValidity(error instanceof Error ? error.message : "Invalid locations");
+          input.reportValidity();
+        }
+      });
+      locations.append(this.label(labelText, key), input);
+    }
+    const locationHelp = document.createElement("p");
+    locationHelp.textContent =
+      "Matches place names mentioned in warning titles, areas, summaries, details or river gauges. Not a geographic boundary check. Empty include list permits all places; exclude overrides include.";
+    locations.append(locationHelp);
     const interaction = document.createElement("fieldset");
     const interactionLegend = document.createElement("legend");
     interactionLegend.textContent = "Interaction";
@@ -296,6 +327,7 @@ export class BomAlertsCardEditor extends HTMLElement {
       this.label("Card title", "title"),
       title,
       appearance,
+      locations,
       interaction,
       timing,
       content,

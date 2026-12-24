@@ -199,3 +199,41 @@ After building, from the repository root run `python -m http.server 8000 --bind 
 - The production implementation plan v2 remains unavailable; the reviewed original plan and image schema amendment v2 define the provisional enrichment contract. Do not commit restricted live BOM bulletin content.
 
 References: [HA custom card API](https://developers.home-assistant.io/docs/frontend/custom-ui/custom-card/), [HACS dashboard publishing](https://www.hacs.xyz/docs/publish/plugin/), `ha-bom-warnings-companion-project-plan.md`, `bom-warning-image-schema-amendment-v2.md`.
+
+## Named-place include/exclude filters (v1.2.0-beta.2)
+
+The visual editor has a **Named-location filtering** section in **all presentation modes**, with
+**Include locations** and **Exclude locations** text areas (one place per line). The YAML form
+uses string arrays. Both lists default to empty, retaining the previous all-warning display.
+
+```yaml
+type: custom:bom-alerts-card
+entity: sensor.bom_alerts_dev_warnings
+mode: detailed
+include_locations:
+  - Noosa Heads
+  - Maroochydore
+exclude_locations:
+  - Gympie
+```
+
+The card reads the integration's *unchanged* `attributes.warnings` array, validates its
+count/identities, and filters only the displayed warnings. A matched place on the exclusion
+list removes the **entire bulletin**, including if it also mentions an included place.
+A location is matched as a case-insensitive complete word or phrase, with punctuation and
+whitespace treated as separators. Only `title`, `sub_title`, `area_summary` (string or list),
+`summary`, `details`, and `river_heights[].location` are searched. `safety_advice` and
+`weather_situation` are not considered location scope. A broad district warning that does
+not explicitly mention a requested town will not match it. **This is not polygon/geocode
+containment and is not reliable as the sole source of emergency warning awareness.**
+
+When a valid nonempty sensor contains no selected warnings, the card shows
+**No warnings matching the configured locations** (or hides if *Hide when clear* is on).
+Unavailable/malformed sensor responses are never converted to a false all-clear. The sensor
+itself, the BoM integration and unrelated cards are not changed. Configure independent
+location lists per card.
+
+Test with the development scenario selector: **Location filter - mixed places**, then
+**Location filter - exclusion change** and **Location filter - generic district**. Compare
+`include_locations: [Noosa Heads]` with `exclude_locations: [Gympie]`, and then clear both
+lists. The development scenario names are synthetic; they do not provide a locality registry.

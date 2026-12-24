@@ -96,3 +96,13 @@ Weather warning data is supplied by the user's installed Bureau of Meteorology i
 Use and distribution of BOM data and graphics remain subject to applicable source terms and permissions. This repository does not grant rights to redistribute third-party warning content.
 
 Project licensing is governed by the repository's `LICENSE` file.
+
+
+### v1.2.0-beta.2 named-location filters
+
+Cards and the Monitor Warnings automation support independent named-place include/exclude
+lists, configured through the GUI or YAML. Exclusions override inclusions. These filters
+match *explicit place-name mentions*, not geographic containment; a town absent from a
+regional warning's text cannot be inferred. See
+[card configuration](docs/dashboard-card.md) and
+[notification automation](docs/notification-automation.md).

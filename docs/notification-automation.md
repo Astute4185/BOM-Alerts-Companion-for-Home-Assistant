@@ -93,3 +93,47 @@ The offline tests parse the actual YAML, render its Jinja templates with a small
 - [Companion notification actions](https://companion.home-assistant.io/docs/notifications/notifications-basic/)
 - [HA architecture discussion on notifying people](https://github.com/home-assistant/architecture/discussions/1552)
 - [Notification script contract](notification-template.md)
+
+
+## Named-place filtering (v1.2.0-beta.2)
+
+The Monitor Warnings automation's **Notification preferences** include two optional
+multiple-text inputs: **Include place names** and **Exclude place names**. Enter one place
+name per entry. Both lists empty retains previous notification behaviour. At least one
+included name is required when the include list is populated. Any excluded name overrides
+an included match and suppresses the **whole warning bulletin**, including all its towns.
+
+Matching uses case-insensitive whole-word/phrase detection in `title`, `sub_title`,
+`area_summary`, `summary`, `details`, and `river_heights[].location` (including null-safe
+handling). Neither state/district codes nor spatial coordinates/polygons are expanded into
+town names. Therefore a district warning can be excluded accidentally if its text does not
+mention your chosen suburb. Do not rely on this textual filter for comprehensive safety
+coverage; keep the official BoM warnings and other emergency channels available.
+
+Filtering is applied to both the previous and current valid snapshots **before** computing
+new, updated or resolved notification events. When a warning moves out of scope, an existing
+tagged notification is cleared (when replacement is enabled). If it moves back into scope,
+it is treated as new. The automation's manual synthetic **Run actions** test remains
+unfiltered. There is no durable delivered-warning history or cross-automation deduplication.
+
+To exercise this in the DEV monitoring blueprint, configure `Noosa Heads` for inclusion and
+`Gympie` for exclusion, then switch the development selector from **Clear warnings** to
+**Location filter - mixed places** to **Location filter - exclusion change**, and back.
+The first should notify for the coastal bulletin only; the change should clear it when
+Gympie is added to its area summary. Turn off the DEV automation before testing a real
+sensor; do not send test notifications to emergency services or real recipients unintentionally.
+
+## Warning-specific notification icons
+
+When the notification script's **Use warning-specific icons** option is enabled
+(default), the script reads each warning's `icon` attribute (e.g.
+`mdi:weather-windy` for `marine_wind_warning`) and sends it to the Companion App
+as `data.notification_icon`. If that value is missing or not a valid MDI-style
+slug, the script falls back to a warning-type lookup. Unknown types use a generic
+alert icon. A resolved-warning notification uses a check icon, and clearing
+a notification sends no icon. Colours remain type-based and are independently
+configurable.
+
+Android and iOS render notification icons differently, and the final visual
+result depends on the installed Companion App and OS. The development harness
+includes a **Marine wind icon** scenario for end-to-end verification.

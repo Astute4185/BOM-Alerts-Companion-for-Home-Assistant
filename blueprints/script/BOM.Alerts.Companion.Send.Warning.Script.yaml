@@ -22,7 +22,7 @@ blueprint:
               value: detailed
     use_warning_icons:
       name: Use warning-specific icons
-      description: Request a Material Design icon for each warning type. Display depends on the Companion App and OS.
+      description: Prefer the integration-provided Material Design icon, with type-based fallback. Display depends on the Companion App and OS.
       default: true
       selector:
         boolean:
@@ -225,16 +225,23 @@ sequence:
           {%- set data = {'group': group_key} -%}
           {%- if use_warning_icons or use_warning_colours -%}
             {%- set styles = {
-              'flood': ['mdi:water-alert', '#1976D2'],
-              'flood_watch': ['mdi:waves', '#1976D2'],
-              'heatwave': ['mdi:sun-thermometer', '#F57C00'],
-              'severe_thunderstorm': ['mdi:weather-lightning-rainy', '#7B1FA2'],
+              'bushwalkers_weather_alert': ['mdi:hiking', '#546E7A'],
+              'coastal_hazard': ['mdi:waves', '#00838F'],
+              'flood': ['mdi:home-flood', '#1976D2'],
+              'flood_watch': ['mdi:water-alert', '#1976D2'],
+              'heatwave': ['mdi:thermometer-high', '#F57C00'],
+              'severe_thunderstorm': ['mdi:weather-lightning', '#7B1FA2'],
               'severe_weather': ['mdi:weather-cloudy-alert', '#546E7A'],
               'tropical_cyclone': ['mdi:weather-hurricane', '#C62828'],
               'damaging_winds': ['mdi:weather-windy', '#546E7A'],
+              'marine_wind': ['mdi:weather-windy', '#546E7A'],
+              'ocean_wind': ['mdi:weather-windy', '#546E7A'],
+              'hazardous_surf': ['mdi:waves', '#00838F'],
+              'road_weather_alert': ['mdi:road-variant', '#546E7A'],
+              'sheep_graziers': ['mdi:sheep', '#546E7A'],
               'fire_weather': ['mdi:fire-alert', '#D84315'],
               'tsunami': ['mdi:tsunami', '#00838F'],
-              'frost': ['mdi:snowflake', '#0288D1']
+              'frost': ['mdi:snowflake-alert', '#0288D1']
             } -%}
             {%- set kind = item.get('type') -%}
             {%- set kind = kind | trim | lower if kind is string else '' -%}
@@ -242,7 +249,13 @@ sequence:
             {%- set style = ['mdi:check-circle', '#2E7D32'] if event_kind == 'resolved'
                 else styles.get(kind, ['mdi:alert-circle', '#F9A825']) -%}
             {%- if use_warning_icons -%}
-              {%- set data = dict(data, notification_icon=style[0]) -%}
+              {%- set source_icon = item.get('icon') -%}
+              {%- set source_icon = source_icon | trim | lower if source_icon is string else '' -%}
+              {%- set valid_source_icon = source_icon | length <= 80
+                    and source_icon is match('^mdi:[a-z0-9]+(?:-[a-z0-9]+)*$') -%}
+              {%- set icon = 'mdi:check-circle' if event_kind == 'resolved'
+                    else source_icon if valid_source_icon else style[0] -%}
+              {%- set data = dict(data, notification_icon=icon) -%}
             {%- endif -%}
             {%- if use_warning_colours -%}
               {%- set data = dict(data, color=style[1]) -%}

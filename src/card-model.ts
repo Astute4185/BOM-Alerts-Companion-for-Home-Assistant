@@ -1,4 +1,5 @@
 import { classifyWarningState, type WarningState } from "./warning-state.js";
+import { normalizeLocations, warningMatchesLocations } from "./location-filter.js";
 
 import { warningImages, type MediaHass } from "./warning-images.js";
 import type { RiverHeight, WarningImage } from "./types.js";
@@ -63,6 +64,8 @@ export interface CardConfig {
   show_river_heights: boolean;
   show_images: boolean;
   prefer_cached_images: boolean;
+  include_locations: string[];
+  exclude_locations: string[];
   image_presentation: ImagePresentation;
   slideshow: boolean;
   slideshow_interval: number;
@@ -217,6 +220,8 @@ export function normalizeCardConfig(input: Record<string, unknown>): CardConfig 
     show_river_heights: input.show_river_heights !== false,
     show_images: input.show_images !== false,
     prefer_cached_images: input.prefer_cached_images !== false,
+    include_locations: normalizeLocations(input.include_locations, "Include locations"),
+    exclude_locations: normalizeLocations(input.exclude_locations, "Exclude locations"),
     image_presentation: imagePresentation,
     slideshow: input.slideshow === true,
     slideshow_interval: interval,
@@ -300,7 +305,7 @@ function isCancelled(warning: Record<string, unknown>): boolean {
 }
 
 /** Do not display all-clear when the entity or warning list is invalid. */
-export function cardView(entity?: HassState): CardView {
+export function cardView(entity?: HassState, config?: Pick<CardConfig, "include_locations" | "exclude_locations">): CardView {
   const items = entity?.attributes?.warnings;
   const status = classifyWarningState(entity?.state, items);
   if (status !== "active" || !Array.isArray(items)) {
@@ -315,6 +320,7 @@ export function cardView(entity?: HassState): CardView {
     if (!id || !title || ids.has(id)) return { status: "unavailable", warnings: [] };
     ids.add(id);
     if (isCancelled(warning)) continue;
+    if (config && !warningMatchesLocations(warning, config.include_locations, config.exclude_locations)) continue;
     warnings.push({
       id,
       type: text(warning.type),

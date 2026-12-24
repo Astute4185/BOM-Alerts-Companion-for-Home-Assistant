@@ -275,7 +275,7 @@ export class BomAlertsCard extends HTMLElement {
   }
 
   getCardSize(): number {
-    const count = cardView(this.entity).warnings.length;
+    const count = cardView(this.entity, this.config).warnings.length;
     const mode = this.config?.mode;
     if (mode === "badge") return 1;
     return 2 + count * (mode === "detailed" ? 6 : mode === "summary" ? 2 : 1);
@@ -301,7 +301,7 @@ export class BomAlertsCard extends HTMLElement {
       }
     }
     this.renderedEntity = this.entity;
-    const view = cardView(this.entity);
+    const view = cardView(this.entity, this.config);
     const style = element("style", styles);
     const card = document.createElement("ha-card");
     const config = this.config;
@@ -369,7 +369,10 @@ export class BomAlertsCard extends HTMLElement {
       const message = !config.entity
         ? "Select a BOM warning sensor."
         : view.status === "clear"
-          ? "No active warnings"
+          ? this.entity?.state !== "0" &&
+              (config.include_locations.length > 0 || config.exclude_locations.length > 0)
+            ? "No warnings matching the configured locations"
+            : "No active warnings"
           : "Warning data unavailable";
       const status = element("p", message);
       status.className = "status";

@@ -5,6 +5,9 @@ input_select:
     name: BOM Alerts Dev Scenario
     options:
       - Clear warnings
+      - Location filter - mixed places
+      - Location filter - exclusion change
+      - Location filter - generic district
       - New flood warning
       - Update flood warning
       - Repeat unchanged flood
@@ -15,6 +18,7 @@ input_select:
       - Middle graphic missing
       - Resolve flood - keep heatwave
       - Severe thunderstorm
+      - Marine wind icon
       - Partial enrichment
       - Sensor unavailable
       - Restore flood and heatwave
@@ -41,6 +45,46 @@ template:
           scenario: '{{ states(''input_select.bom_alerts_dev_scenario'') }}'
           scenarios:
             Clear warnings: []
+            Location filter - mixed places:
+              - &loc_coast
+                id: TEST_LOC_COAST_100
+                type: severe_thunderstorm_warning
+                title: TEST — Coastal thunderstorm exercise
+                short_title: TEST — Coastal storm
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                area_summary:
+                  - Noosa Heads and Maroochydore
+                sub_title: parts of the Sunshine Coast
+                summary: TEST — Synthetic storm exercise mentioning Noosa Heads.
+                details: Simulated heavy rain over Maroochydore and Noosa Heads.
+              - &loc_inland
+                id: TEST_LOC_INLAND_101
+                type: flood_warning
+                title: TEST — Inland flood exercise
+                short_title: TEST — Inland flood
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                area_summary: Gympie
+                summary: TEST — Synthetic flood exercise mentioning Gympie.
+              - &loc_generic
+                id: TEST_LOC_GENERIC_102
+                type: heatwave_warning
+                title: TEST — Broad regional heatwave exercise
+                short_title: TEST — Regional heatwave
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                area_summary:
+                  - Southeast Coast district
+                summary: TEST — General district warning without specific town names.
+            Location filter - exclusion change:
+              - <<: *loc_coast
+                area_summary:
+                  - Noosa Heads, Maroochydore and Gympie
+              - *loc_inland
+              - *loc_generic
+            Location filter - generic district:
+              - *loc_generic
             New flood warning:
               - id: TEST_FLOOD_001
                 type: flood_watch
@@ -233,6 +277,33 @@ template:
                   • Seek shelter during actual thunderstorms.
                   • Follow current official emergency advice for real conditions.
                 next_issue: Next simulated bulletin at 2:00 pm AEST.
+            Marine wind icon:
+              - id: TEST_MARINE_005
+                type: marine_wind_warning
+                icon: mdi:weather-windy
+                title: TEST — Synthetic marine wind warning (not a real warning)
+                short_title: TEST — Marine Wind Warning
+                state: QLD
+                issue_type: Alert
+                severity_code:
+                  - GALE
+                issue_time: '2026-01-01T00:00:00Z'
+                expiry_time: '2026-01-02T00:00:00Z'
+                phase: alert
+                summary: >-
+                  TEST — Exercise only. An imaginary offshore gale affects fictional
+                  Example Bay waters. The warning is a synthetic notification icon test,
+                  not an actual marine forecast. No coastal locations are at risk.
+                weather_situation: >-
+                  Synthetic winds increase over the fictional marine area during the
+                  testing period. Use this scenario to check notification_icon output.
+                details: |-
+                  Example Bay (fictional): synthetic gale force winds.
+
+                  This scenario ensures the integration-provided MDI icon reaches mobile notifications.
+                safety_advice: |-
+                  TEST — Never use this exercise as weather guidance.
+                  • Consult official marine forecasts for real conditions.
             Partial enrichment:
               - id: TEST_FLOOD_001
                 type: flood_watch

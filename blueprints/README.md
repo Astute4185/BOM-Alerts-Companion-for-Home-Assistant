@@ -10,7 +10,7 @@ The BOM Alerts Companion notification system consists of two native Home Assista
 - Detection of new, revised and resolved warnings, including revisions where the warning count remains unchanged.
 - Independent notifications for multiple simultaneous warnings, with readable grouping by warning source.
 - Compact, Standard and Detailed notification presentation presets.
-- Configurable recipients, notification actions, warning type filters and content preferences.
+- Configurable recipients, notification actions, warning type filters, named-place include/exclude filters and content preferences.
 - Optional warning graphics, safety advice, issue times and expected next updates when supplied by the integration.
 - Notification replacement, clearing and configurable resolved-warning notifications.
 - Optional dashboard navigation when a notification is tapped.

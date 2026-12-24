@@ -40,6 +40,8 @@ export interface Warning {
   phase: string;
   icon?: string;
   issue_type?: string;
+  sub_title?: string;
+  area_summary?: string | readonly string[];
   severity_code?: readonly string[];
 
   // PR 2: optional text; status values are not a final upstream enum.

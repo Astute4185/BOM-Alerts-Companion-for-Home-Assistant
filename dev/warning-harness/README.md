@@ -196,3 +196,31 @@ expected catch-up resends. Check that the current image schema attaches `local_u
 in the cached image case. The missing-cache fixture intentionally points at an
 absent file: the script cannot detect missing files in templates, so native HA/mobile
 rendering remains a separate acceptance gate.
+
+
+## v1.2.0-beta.2 named-location test cases
+
+Three further dropdown options are supplied: **Location filter - mixed places** (Noosa
+Heads/Maroochydore, Gympie, and a district-only warning), **Location filter - exclusion
+change** (the same coastal product ID now explicitly also mentions Gympie), and
+**Location filter - generic district** (no town names). They require no new image assets.
+
+In the card editor set **Include locations** to `Noosa Heads` and **Exclude locations**
+to `Gympie`. The mixed-places scenario displays only the coastal warning; the exclusion
+change shows no matching warnings because the entire coastal bulletin now mentions an
+excluded place. The generic district is suppressed by the include rule. Clear both lists to
+restore unfiltered display. The production and DEV automation blueprints have the same
+location filtering logic; run the DEV automation only with an explicitly configured test
+phone. The DEV blueprint retains its isolated-sensor guard.
+
+## Notification icon regression
+
+Select **Marine wind icon** in the DEV dashboard after selecting **Clear warnings**.
+The synthetic sensor exposes `type: marine_wind_warning` and `icon: mdi:weather-windy`.
+With **Use warning-specific icons** enabled in the notification script, the mobile
+notification should request `notification_icon: mdi:weather-windy` instead of
+the generic alert icon. The blueprint test exercises the actual script template;
+mobile OS rendering must still be verified in Home Assistant.
+
+Reload the updated script blueprint and any affected script instance before testing.
+No production sensor, integration or media directory changes are required.

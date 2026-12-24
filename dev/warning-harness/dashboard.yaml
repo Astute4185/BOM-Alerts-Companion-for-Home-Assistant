@@ -31,6 +31,39 @@ views:
               data:
                 option: Clear warnings
           - type: button
+            name: Location filter - mixed places
+            icon: mdi:map-marker-check
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Location filter - mixed places
+          - type: button
+            name: Location filter - exclusion change
+            icon: mdi:map-marker-check
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Location filter - exclusion change
+          - type: button
+            name: Location filter - generic district
+            icon: mdi:map-marker-check
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Location filter - generic district
+          - type: button
             name: New flood warning
             icon: mdi:test-tube
             show_state: false
@@ -140,6 +173,17 @@ views:
                 entity_id: input_select.bom_alerts_dev_scenario
               data:
                 option: Severe thunderstorm
+          - type: button
+            name: Marine wind icon
+            icon: mdi:weather-windy
+            show_state: false
+            tap_action:
+              action: perform-action
+              perform_action: input_select.select_option
+              target:
+                entity_id: input_select.bom_alerts_dev_scenario
+              data:
+                option: Marine wind icon
           - type: button
             name: Partial enrichment
             icon: mdi:test-tube
