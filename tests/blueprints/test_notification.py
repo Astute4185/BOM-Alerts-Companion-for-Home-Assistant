@@ -4,6 +4,7 @@ Only HA-specific helpers used in these templates are stubbed. Blueprint import,
 service dispatch, mobile rendering and access control require real HA testing.
 """
 
+import hashlib
 import json
 import re
 import unittest
@@ -52,6 +53,7 @@ def as_datetime(value, default=None):
 ENV = NativeEnvironment(undefined=StrictUndefined)
 ENV.tests["match"] = lambda value, pattern: bool(re.match(pattern, value))
 ENV.filters["to_json"] = json.dumps
+ENV.filters["sha256"] = lambda value: hashlib.sha256(value.encode("utf-8")).hexdigest()
 ENV.globals.update(
     as_datetime=as_datetime,
     as_local=lambda value: value.astimezone(timezone(timedelta(hours=10), "AEST")),
@@ -243,12 +245,43 @@ class NotificationTests(unittest.TestCase):
         self.assertNotEqual(original["tag"], payload(warning=warning("single-warning"), source_entity="sensor.other")["data"]["tag"])
         self.assertNotIn("tag", payload(replace_previous=False)["data"])
 
+    def test_tags_fit_apns_byte_limit(self):
+        cases = (
+            {"test_mode": True},
+            {"source_entity": "sensor.upper_coomera_warnings", "warning": {"id": "IDQ21035"}},
+            {"source_entity": "sensor." + "long_location_" * 15, "warning": {"id": "警報" * 100}},
+            {"inputs": {"tag_namespace": "長い名前空間" * 50}},
+        )
+        for case in cases:
+            with self.subTest(case=case):
+                tag = payload(**case)["data"]["tag"]
+                self.assertRegex(tag, r"^bom:[0-9a-f]{60}$")
+                self.assertEqual(len(tag.encode("utf-8")), 64)
+
+    def test_tag_lifecycle_for_both_recipients(self):
+        services = ["notify.mobile_app_android", "notify.mobile_app_iphone"]
+        options = {
+            "notification_services": services,
+            "source_entity": "sensor.upper_coomera_warnings",
+            "warning": {"id": "IDQ21035", "title": "Synthetic warning"},
+        }
+        tag = payload(**options)["data"]["tag"]
+        for event in ("new", "updated", "resolved", "clear"):
+            with self.subTest(event=event):
+                calls = evaluate(**options, warning_event=event)
+                self.assertEqual([service for service, _ in calls], services)
+                self.assertEqual([data["data"]["tag"] for _, data in calls], [tag, tag])
+                if event == "clear":
+                    self.assertTrue(all(data == {"message": "clear_notification", "data": {"tag": tag}}
+                                        for _, data in calls))
+
     def test_readable_group_label(self):
         data = payload()["data"]
         self.assertEqual(data["group"], "BOM Weather Warnings — Synthetic Bom Warnings")
-        self.assertEqual(data["tag"], 'bom:' + json.dumps([
+        identity = json.dumps([
             "bom-alerts-extended", "live", "sensor.synthetic_bom_warnings", warning()["id"]
-        ]))
+        ])
+        self.assertEqual(data["tag"], "bom:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:60])
         self.assertNotIn("channel", data)
         self.assertNotEqual(data["group"], payload(source_entity="sensor.other")["data"]["group"])
         self.assertEqual(payload(test_mode=True)["data"]["group"], "BOM Weather Warnings — Test")
