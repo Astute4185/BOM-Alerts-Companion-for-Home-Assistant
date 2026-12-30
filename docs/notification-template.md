@@ -39,7 +39,11 @@ The automation supplies these values. The script validates and deduplicates reci
 
 When configured, a HA-relative dashboard path is sent for the mobile notification body tap (`url`/`clickAction`) and a **View warnings** action. A safe supplied `warning_url` may add a separate **Official warning** action. A dashboard link is not the public BoM warning page. Resolved messages omit obsolete graphics and official warning links.
 
+<<<<<<< HEAD
+Tags identify a warning by namespace, test/live mode, source entity and warning ID. The script hashes the JSON identity using SHA-256 and prefixes the first 60 hexadecimal characters with `bom:`. The resulting 64-byte ASCII tag fits the [APNs collapse identifier limit](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns) and remains stable across new, updated, resolved and clear events. Updating a warning should **replace** its previous tagged message on supported devices, but replacement is not guaranteed silent. A `clear` event issues `clear_notification` for the known tag. With replacement disabled, untagged messages cannot reliably be cleared. Avoid multiple automations delivering the same warning to the same phone. Notification groups are unchanged by the tag fix. Notifications sent with the former JSON-based tags cannot be replaced or cleared by the new hashed tags; manually dismiss those older notifications once after upgrading.
+=======
 Tags identify a warning by namespace, source entity and warning ID. Updating a warning should **replace** its previous tagged message on supported devices, but replacement is not guaranteed silent. A `clear` event issues `clear_notification` for the known tag. With replacement disabled, untagged messages cannot reliably be cleared. Avoid multiple automations delivering the same warning to the same phone. Notification groups may differ across older releases; dismiss obsolete grouped notifications when upgrading.
+>>>>>>> origin/main
 
 ## Local image attachments (not online image fallback)
 
